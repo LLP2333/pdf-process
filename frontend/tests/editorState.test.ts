@@ -53,13 +53,24 @@ describe("normalizeRect", () => {
 });
 
 describe("addQuestionWithRegion 排序插入", () => {
-  it("按 文档序 → 页 → y 插入,后画的上方题目应排在前面", () => {
+  it("跨页按页定位,同页内按画框先后排(回头补漏落在该页末尾)", () => {
     let qs: EditorQuestion[] = [];
     qs = addQuestionWithRegion(qs, region({ page: 1, y1: 100, y2: 200 }), "q1", [DOC_A]);
     qs = addQuestionWithRegion(qs, region({ page: 0, y1: 500, y2: 600 }), "q2", [DOC_A]);
-    // 回头补漏:第 0 页顶部的题
+    // 回头补漏:第 0 页顶部的题,排在第 0 页已有题之后、第 1 页之前
     qs = addQuestionWithRegion(qs, region({ page: 0, y1: 50, y2: 90 }), "q3", [DOC_A]);
-    expect(qs.map((q) => q.id)).toEqual(["q3", "q2", "q1"]);
+    expect(qs.map((q) => q.id)).toEqual(["q2", "q3", "q1"]);
+  });
+
+  it("双栏排版:先画左栏再画右栏,顺序不被纵坐标打乱", () => {
+    let qs: EditorQuestion[] = [];
+    // 左栏两题
+    qs = addQuestionWithRegion(qs, region({ x1: 50, x2: 280, y1: 100, y2: 300 }), "L1", [DOC_A]);
+    qs = addQuestionWithRegion(qs, region({ x1: 50, x2: 280, y1: 450, y2: 700 }), "L2", [DOC_A]);
+    // 右栏两题(纵坐标与左栏交错)
+    qs = addQuestionWithRegion(qs, region({ x1: 300, x2: 550, y1: 90, y2: 250 }), "R1", [DOC_A]);
+    qs = addQuestionWithRegion(qs, region({ x1: 300, x2: 550, y1: 350, y2: 420 }), "R2", [DOC_A]);
+    expect(qs.map((q) => q.id)).toEqual(["L1", "L2", "R1", "R2"]);
   });
 
   it("不同文档按 rail 顺序排:B 卷的题排在 A 卷之后", () => {

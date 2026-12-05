@@ -105,16 +105,16 @@ export function normalizeRect(region: EditorRegion): EditorRegion {
 }
 
 /**
- * 区域的视觉排序键:文档序 → 页码 → 纵坐标 → 横坐标。
+ * 区域的排序键:文档序 → 页码(页内不按坐标排序)。
  *
  * `docOrder` 是文档 rail 里的 docId 顺序;未知文档排最后(理论上不出现,防御)。
  */
 function regionOrderKey(
   region: EditorRegion,
   docOrder: string[],
-): [number, number, number, number] {
+): [number, number] {
   const docIndex = docOrder.indexOf(region.docId);
-  return [docIndex === -1 ? Number.MAX_SAFE_INTEGER : docIndex, region.page, region.y1, region.x1];
+  return [docIndex === -1 ? Number.MAX_SAFE_INTEGER : docIndex, region.page];
 }
 
 function compareKeys(a: number[], b: number[]): number {
@@ -125,10 +125,12 @@ function compareKeys(a: number[], b: number[]): number {
 }
 
 /**
- * 把一道题按视觉顺序插入题目列表(以首区域为排序键)。
+ * 把一道题插入题目列表(以首区域为排序键):跨文档/跨页按 (文档序, 页) 定位,
+ * 同一页内按画框先后排在该页已有题目之后。
  *
- * Why 排序插入而不是尾插:用户通常从上往下框题,但也可能回头补漏,
- * 按 (文档序, 页, y) 插入能让题号始终符合试卷阅读顺序,免去大量手动重排。
+ * Why 页内不按坐标排:双栏试卷(左栏 → 右栏)按 y 排序会把左右两栏交错打乱,
+ * 用户画框的先后才是真实的阅读顺序。跨页仍按页定位,回头补漏前面页的题
+ * 会落在那一页的末尾而不是整套题的末尾。
  * 用户手动重排过的顺序不受影响 —— 只在新题插入时做一次定位。
  */
 export function insertQuestionSorted(
