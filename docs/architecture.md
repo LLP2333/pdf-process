@@ -74,7 +74,7 @@
 7. **前端状态 = `EditorQuestion[]` + 撤销栈**:`editorState.ts` 全部纯函数(增删区域 / 移动缩放 / 重排 / 排除 / 文档级联清理 / 导出前重编号),`History{past, present, future}` 存不可变快照,上限 50 步。拖动/缩放/方向键长按走 `replacePresent`(不入栈),手势结束 `commitFrom(手势前快照)`一次入栈 —— 一次拖动只占一步撤销。文档被移除时重置历史,避免 undo 复活引用已删文档的孤儿区域。
 8. **新题按视觉顺序插入**:画完新框按 (文档序, 页, y, x) 找插入位,题号始终符合试卷阅读顺序;用户也可在右栏拖拽卡片手动重排,导出前 `buildExportQuestions` 统一过滤(excluded / 宽高 < 4pt / 文档已删)并把 `no` 重排为 1..N。
 9. **右栏常驻实时预览(替代旧预览弹窗)**:每题卡片直接展示 `/api/preview` 的拼接 PNG,300ms 防抖 + 串行请求 + fingerprint 比对丢弃过期响应;卡片支持拖拽重排、勾选"是否导出"、删除、单击跳转画布(自动切换文档并滚动到对应页)。
-10. **自动识别降级为辅助功能**:入口移到画布工具条(「自动识别(草稿)」),仅对当前文档生效;返回的 N+1 条分割线被转换成整页宽草稿题框(`draftQuestionsFromDividers`),替换"完全属于该文档"的题、保留跨文档组合题,用户在草稿框上直接拖动/缩放微调。识别不准是常态,手动框选才是主路径。
+10. **不做自动识别题号**:曾经有「自动识别(草稿)」按文字层行首题号生成整页宽草稿框,但识别不准是常态、扫描件完全不可用,生成的草稿仍需逐个重画,已整体移除(`/api/auto_detect`、`detect_text_layer` / `auto_detect_dividers`、`draftQuestionsFromDividers`)。手动框选是唯一路径。
 11. **Word 文档不做程序内转换**:.docx 无固定版面,服务端转换(LibreOffice)体积大、公式排版易错,且桌面版 exe 无法打包;上传界面引导用户用 Word/WPS「另存为 PDF」,保真度反而最高。
 12. **无登录、无持久会话**:doc_id 即资源句柄,16 位小写 hex(64 bit 随机不可枚举),过期(默认 24h)自动清理,可通过 `EXAM_SPLITTER_RETENTION` 调整。
 13. **路径遍历防护 + 配额闸门**:所有 doc_id(路由路径与请求体内)统一走白名单;上传流式写盘按 `EXAM_SPLITTER_MAX_UPLOAD_MB`(默认 64MB)实时拒绝;`uploads + outputs` 总占用按 `EXAM_SPLITTER_MAX_STORAGE_MB`(默认 2GB)做软上限,LRU 清理带 5 分钟保护期。
@@ -88,7 +88,7 @@
 | `app.main` | FastAPI 应用、路由、请求体 doc_id 收集与校验、错误兜底,**不写业务** |
 | `app.schemas` | Pydantic 请求/响应模型,**所有外部契约的唯一源**(Region / Question / ExportRequest...) |
 | `app.storage` | `uploads/`、`outputs/` 路径约定 + 单文件/总容量上限 + `maintenance()` |
-| `app.pdf_service` | PDF 预览渲染 + 多文档矢量裁剪输出 PDF + 页脚署名 + 单题预览 PNG + 文字层判定 / 题号自动识别 |
+| `app.pdf_service` | PDF 预览渲染 + 多文档矢量裁剪输出 PDF + 页脚署名 + 单题预览 PNG |
 | `app.ppt_service` | 把 PNG 区域组装成 16:9 PPTX + 页脚文本框(依赖 `pdf_service.render_regions_to_png`) |
 
 ## 前端模块职责
@@ -96,7 +96,7 @@
 | 模块 | 职责 |
 | --- | --- |
 | `App.tsx` | 顶层状态:`docs` / `activeDocId` / `history`(题目撤销栈)/ `selection` / `zoom` / 导出参数 / toast;全局键盘(撤销重做、Delete、方向键微调、Shift 追加模式) |
-| `editorState.ts` | 纯函数状态机:画框/追加/移动/删除/重排/排除/级联清理/`buildExportQuestions`/`draftQuestionsFromDividers` + History |
+| `editorState.ts` | 纯函数状态机:画框/追加/移动/删除/重排/排除/级联清理/`buildExportQuestions` + History |
 | `api.ts` | 唯一对接后端的位置,所有 fetch / 错误抽取在此 |
 | `palette.ts` | 题目循环配色,画布与面板共用 |
 | `TopBar` | 撤销/重做按钮 + 导出设置弹层(全局题目留白滑块 / 页脚署名)+ 导出 PDF/PPTX 按钮 |
@@ -107,6 +107,5 @@
 
 ## 扩展点
 
-- **OCR 走通扫描件**:在 `detect_text_layer` 返回 `is_text=False` 后串一个 OCR(如 PaddleOCR / tesseract),再走同款题号识别,前后端契约无需改动。
 - **区域级旋转 / 去噪**:`Region` 可加可选 `rotate` 字段,`_normalize_regions` 统一处理。
 - **导出版式**:目前固定横版 A4 / 16:9 一题一页;若要"多题一页"或竖版,只需在 `build_pdf` 的排版循环上做文章,契约不变。

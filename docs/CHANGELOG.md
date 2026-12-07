@@ -5,6 +5,8 @@
 
 ## 2026-12-07
 
+- **移除「自动识别(草稿)」功能**:删除画布工具条上的按钮与提示、后端 `POST /api/auto_detect/{doc_id}` 路由、`pdf_service.detect_text_layer` / `auto_detect_dividers` 及题号识别相关常量、`DividerSuggestion` / `AutoDetectResponse` 模型、前端 `autoDetect` / `draftQuestionsFromDividers`,以及只为它服务的 `scan_pdf` 测试夹具。手动框选是唯一路径。测试:后端 -9 → 55 passed;前端 -5 → 43 passed。
+
 - **支持单独调整某一题(某一页)的留白**:题目卡片底部新增「留白」滑块,默认跟随「导出设置」的全局留白,拖动后该题使用自己的值(卡片上高亮,点「重置」恢复跟随全局);一次拖动合并为一步撤销。契约:`Question` 新增可选 `bottom_space`(0-80),后端 `pdf_service.shrink_factor` 单题优先、否则用全局值,PDF / PPTX / 页面预览共用。解决"宽而矮的题大小合适,但又窄又高的大题铺满整页高度"时只能全局调的问题。
 - **移除「自动去除区域四周白边」**:删除 `auto_trim` 字段(`ExportRequest` / `PreviewRequest`)、`_content_bbox` 像素扫描与设置弹层里的复选框;区域一律按框选范围原样裁剪。旧客户端多传的 `auto_trim` 会被忽略,不报错。
 - **题目面板预览方式默认改为「裁剪」**(原默认 PDF 页面预览),打开即可检查框选范围;调留白时再切到 PDF / PPT 看页面效果。

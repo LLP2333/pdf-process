@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { autoDetect, exportFile, uploadPdf, type ExportFormat } from "./api";
+import { exportFile, uploadPdf, type ExportFormat } from "./api";
 import DocumentRail from "./components/DocumentRail";
 import PageCanvas, { type CanvasRegion } from "./components/PageCanvas";
 import QuestionPanel from "./components/QuestionPanel";
@@ -15,9 +15,7 @@ import {
   commitFrom,
   deleteQuestion,
   deleteRegion,
-  draftQuestionsFromDividers,
   emptyHistory,
-  insertQuestionSorted,
   moveQuestion,
   newId,
   redo,
@@ -41,11 +39,6 @@ interface Toast {
   text: string;
 }
 
-interface AutoDetectMessage {
-  text: string;
-  tone: "info" | "warn" | "error";
-}
-
 export default function App() {
   const [docs, setDocs] = useState<DocEntry[]>([]);
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
@@ -62,8 +55,6 @@ export default function App() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [exportBusy, setExportBusy] = useState<ExportFormat | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [autoDetecting, setAutoDetecting] = useState(false);
-  const [autoDetectMessage, setAutoDetectMessage] = useState<AutoDetectMessage | null>(null);
 
   const pageRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const pendingScrollRef = useRef<{ docId: string; page: number } | null>(null);
@@ -131,7 +122,6 @@ export default function App() {
       // Why 重置历史:若保留撤销栈,undo 会复活引用已删文档的"孤儿区域"
       setHistory((h) => emptyHistory(removeDocRegions(h.present, docId)));
       setSelection(null);
-      setAutoDetectMessage(null);
     },
     [docs, activeDocId],
   );
@@ -363,54 +353,6 @@ export default function App() {
   }, []);
 
   // ---------------------------------------------------------------------
-  // 自动识别(辅助功能):对当前文档生成整页宽草稿题框
-  // ---------------------------------------------------------------------
-
-  const handleAutoDetect = useCallback(async () => {
-    if (!activeDoc) return;
-    setAutoDetecting(true);
-    setAutoDetectMessage(null);
-    try {
-      const result = await autoDetect(activeDoc.docId);
-      if (!result.is_text) {
-        setAutoDetectMessage({ text: result.message, tone: "error" });
-        return;
-      }
-      if (result.dividers.length === 0) {
-        setAutoDetectMessage({ text: result.message, tone: "warn" });
-        return;
-      }
-      const drafts = draftQuestionsFromDividers(
-        result.dividers,
-        activeDoc.docId,
-        activeDoc.pages,
-        () => newId("a"),
-      );
-      setHistory((h) => {
-        // 只替换"完全属于当前文档"的题;跨文档组合的题保留
-        const kept = h.present.filter((q) => !q.regions.every((r) => r.docId === activeDoc.docId));
-        let next = kept;
-        for (const draft of drafts) {
-          next = insertQuestionSorted(next, draft, docOrder);
-        }
-        return commit(h, next);
-      });
-      setSelection(null);
-      setAutoDetectMessage({
-        text: `${result.message}(草稿框已生成,可直接拖动/缩放微调)`,
-        tone: "info",
-      });
-    } catch (e: unknown) {
-      setAutoDetectMessage({
-        text: e instanceof Error ? e.message : "自动识别失败",
-        tone: "error",
-      });
-    } finally {
-      setAutoDetecting(false);
-    }
-  }, [activeDoc, docOrder]);
-
-  // ---------------------------------------------------------------------
   // 导出
   // ---------------------------------------------------------------------
 
@@ -542,19 +484,6 @@ export default function App() {
                   +
                 </button>
               </div>
-              <button
-                className="btn ghost mini-detect"
-                onClick={handleAutoDetect}
-                disabled={autoDetecting || !activeDoc}
-                title="识别行首题号,生成整页宽草稿框(识别结果需手动微调)"
-              >
-                {autoDetecting ? "识别中…" : "✨ 自动识别(草稿)"}
-              </button>
-              {autoDetectMessage && (
-                <span className={`detect-msg detect-${autoDetectMessage.tone}`}>
-                  {autoDetectMessage.text}
-                </span>
-              )}
               <div className="canvas-hint">
                 拖拽 = 框选一题 · <kbd>Shift</kbd>+拖拽 = 给选中题补区域 · <kbd>Delete</kbd> = 删除 ·
                 方向键 = 微调

@@ -527,26 +527,6 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-.detect-msg {
-  font-size: 12.5px;
-  max-width: 380px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.detect-info {
-  color: #86efac;
-}
-
-.detect-warn {
-  color: #fcd34d;
-}
-
-.detect-error {
-  color: #fca5a5;
-}
-
 .canvas-hint {
   margin-left: auto;
   font-size: 12px;

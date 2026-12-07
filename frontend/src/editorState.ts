@@ -364,67 +364,6 @@ export function buildPreviewQuestion(
   return built.length > 0 ? built[0] : null;
 }
 
-/**
- * 把自动识别返回的分割线(N+1 条,已按 page/y 排序)转换成整页宽草稿题框。
- *
- * 相邻两条线之间为一题;跨页时按页拆成多个区域(与旧"分割线模式"的语义一致)。
- * 返回的 EditorQuestion 使用调用方提供的 id 生成器,便于测试注入确定性 id。
- */
-export function draftQuestionsFromDividers(
-  dividers: { page: number; y: number }[],
-  docId: string,
-  pages: { width: number; height: number }[],
-  nextId: () => string,
-): EditorQuestion[] {
-  const sorted = [...dividers].sort((a, b) => (a.page === b.page ? a.y - b.y : a.page - b.page));
-  const out: EditorQuestion[] = [];
-  for (let i = 0; i < sorted.length - 1; i++) {
-    const a = sorted[i];
-    const b = sorted[i + 1];
-    const regions: EditorRegion[] = [];
-    if (a.page === b.page) {
-      if (b.y - a.y >= 1) {
-        regions.push(regionOnPage(docId, a.page, a.y, b.y, pages, nextId));
-      }
-    } else {
-      const headHeight = pages[a.page]?.height ?? 0;
-      if (headHeight - a.y >= 1) {
-        regions.push(regionOnPage(docId, a.page, a.y, headHeight, pages, nextId));
-      }
-      for (let p = a.page + 1; p < b.page; p++) {
-        const ph = pages[p]?.height ?? 0;
-        if (ph >= 1) regions.push(regionOnPage(docId, p, 0, ph, pages, nextId));
-      }
-      if (b.y >= 1) {
-        regions.push(regionOnPage(docId, b.page, 0, b.y, pages, nextId));
-      }
-    }
-    if (regions.length > 0) {
-      out.push({ id: nextId(), regions });
-    }
-  }
-  return out;
-}
-
-function regionOnPage(
-  docId: string,
-  page: number,
-  y1: number,
-  y2: number,
-  pages: { width: number }[],
-  nextId: () => string,
-): EditorRegion {
-  return {
-    id: nextId(),
-    docId,
-    page,
-    x1: 0,
-    y1,
-    x2: pages[page]?.width ?? 0,
-    y2,
-  };
-}
-
 /** 生成稳定 id(jsdom + 浏览器都可用)。 */
 export function newId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`;

@@ -10,7 +10,6 @@ import {
   commitFrom,
   deleteQuestion,
   deleteRegion,
-  draftQuestionsFromDividers,
   emptyHistory,
   HISTORY_LIMIT,
   moveQuestion,
@@ -246,56 +245,5 @@ describe("撤销 / 重做", () => {
       h = commit(h, addQuestionWithRegion(h.present, region({ y1: i * 10, y2: i * 10 + 5 }), `q${i}`, [DOC_A]));
     }
     expect(h.past.length).toBe(HISTORY_LIMIT);
-  });
-});
-
-describe("draftQuestionsFromDividers(自动识别 → 草稿题框)", () => {
-  const pages = [
-    { width: 595, height: 842 },
-    { width: 595, height: 842 },
-  ];
-  let counter = 0;
-  const nextId = () => `id${++counter}`;
-
-  it("N+1 条分割线转成 N 道整页宽草稿题", () => {
-    const drafts = draftQuestionsFromDividers(
-      [
-        { page: 0, y: 100 },
-        { page: 0, y: 300 },
-        { page: 0, y: 500 },
-      ],
-      DOC_A,
-      pages,
-      nextId,
-    );
-    expect(drafts).toHaveLength(2);
-    expect(drafts[0].regions[0]).toMatchObject({ x1: 0, x2: 595, y1: 100, y2: 300 });
-  });
-
-  it("跨页对折成多区域;不足 1pt 的段被丢弃", () => {
-    const drafts = draftQuestionsFromDividers(
-      [
-        { page: 0, y: 700 },
-        { page: 1, y: 200 },
-      ],
-      DOC_A,
-      pages,
-      nextId,
-    );
-    expect(drafts).toHaveLength(1);
-    expect(drafts[0].regions).toHaveLength(2);
-    expect(drafts[0].regions[0]).toMatchObject({ page: 0, y1: 700, y2: 842 });
-    expect(drafts[0].regions[1]).toMatchObject({ page: 1, y1: 0, y2: 200 });
-
-    const empty = draftQuestionsFromDividers(
-      [
-        { page: 0, y: 100 },
-        { page: 0, y: 100.5 },
-      ],
-      DOC_A,
-      pages,
-      nextId,
-    );
-    expect(empty).toHaveLength(0);
   });
 });

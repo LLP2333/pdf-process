@@ -38,7 +38,7 @@
 2. 实现 + 同步文档 + 同步/新增测试。
 3. 本地跑通(见上)。
 4. 提交信息推荐采用 [Conventional Commits](https://www.conventionalcommits.org/) 风格,例如:
-   - `feat(backend): 加 /api/auto_detect 自动识别题号`
+   - `feat(backend): 加 /api/preview 单题实时预览`
    - `fix(pdf_service): 空段时不再写空 PDF`
    - `docs(api): 补充 422 的触发条件`
 5. 在 PR 描述里复制 `CHANGELOG.md` 的本次条目。
