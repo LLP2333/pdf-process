@@ -23,11 +23,14 @@ export interface EditorRegion {
  *
  * `excluded` 为 true 时该题不参与导出(题目面板里的复选框),
  * 但仍显示在画布与面板中,便于随时恢复。
+ * `space` 让单独一题(= 导出的单独一页)使用自己的留白,不受全局滑块影响。
  */
 export interface EditorQuestion {
   id: string;
   regions: EditorRegion[];
   excluded?: boolean;
+  /** 本题单独的题目留白百分比(0-80);未设置时沿用导出设置里的全局留白。 */
+  space?: number;
 }
 
 /** 已上传的一份文档(多文档组卷时 rail 里的一项)。 */

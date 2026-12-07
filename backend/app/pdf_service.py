@@ -21,8 +21,6 @@ from .schemas import DividerSuggestion, PageInfo, Question
 # PDF 原始 72dpi → 约 2.7 倍清晰度。画布支持放大到 200%,144dpi 底图会糊,
 # 192dpi 在清晰度与 PNG 体积之间取平衡(A4 宽 ≈ 1587px)。
 PREVIEW_DPI = 192
-TRIM_WHITE_THRESHOLD = 250  # 像素灰度 ≥ 阈值视为白色,反之视为有内容
-TRIM_PADDING_PT = 2.0  # 自动去白边后向外补的安全边距(pt)
 
 # 导出页四周的固定留白(pt);题目贴左上角排布,再按请求的 bottom_space(百分比)整体缩小,
 # 右侧与下方自然留出作答空间。PPTX 导出共用此常量。
@@ -118,54 +116,9 @@ def render_preview(pdf_path: Path, image_dir: Path, image_url_prefix: str) -> li
     return pages
 
 
-def _content_bbox(page: fitz.Page, clip: fitz.Rect) -> fitz.Rect:
-    """在给定 `clip` 内扫描像素,返回有内容的最小包围盒(PDF pt 坐标)。
-
-    思路:用 1x zoom 灰度渲染 `clip` 区域;把"深于阈值"的像素置 255、其余置 0,
-    借 PIL 的 `getbbox()`(C 实现)一次拿到 x/y 两个方向的内容边界,再回算到 pt。
-    Why 双向:框选模型下用户可能框住半栏文字,横向白边同样需要收紧,
-    这样导出时内容才能放到最大。
-    若 clip 为空 / 全白,直接返回原范围,避免误伤。
-    """
-    from PIL import Image  # 局部导入:Pillow 经由 python-pptx 引入,避免顶层硬依赖
-
-    if clip.height < 1 or clip.width < 1:
-        return fitz.Rect(clip)
-    matrix = fitz.Matrix(1.0, 1.0)
-    mode = "L"
-    try:
-        pix = page.get_pixmap(matrix=matrix, clip=clip, alpha=False, colorspace=fitz.csGRAY)
-    except Exception:  # noqa: BLE001 - 极少数 PyMuPDF 版本不识别灰度常量;退回 RGB
-        pix = page.get_pixmap(matrix=matrix, clip=clip, alpha=False)
-        mode = "RGB"
-    if pix.width == 0 or pix.height == 0:
-        return fitz.Rect(clip)
-    img = Image.frombuffer(mode, (pix.width, pix.height), pix.samples, "raw", mode, pix.stride, 1)
-    if mode != "L":
-        img = img.convert("L")
-    mask = img.point(lambda v: 255 if v < TRIM_WHITE_THRESHOLD else 0)
-    bbox = mask.getbbox()
-    if bbox is None:
-        return fitz.Rect(clip)
-    left, top, right, bottom = bbox  # 右/下为开区间像素坐标
-    x_per_pixel = clip.width / pix.width
-    y_per_pixel = clip.height / pix.height
-    x0 = clip.x0 + left * x_per_pixel - TRIM_PADDING_PT
-    y0 = clip.y0 + top * y_per_pixel - TRIM_PADDING_PT
-    x1 = clip.x0 + right * x_per_pixel + TRIM_PADDING_PT
-    y1 = clip.y0 + bottom * y_per_pixel + TRIM_PADDING_PT
-    return fitz.Rect(
-        max(clip.x0, x0),
-        max(clip.y0, y0),
-        min(clip.x1, x1),
-        min(clip.y1, y1),
-    )
-
-
 def _normalize_regions(
     question: Question,
     docs: dict[str, fitz.Document],
-    auto_trim: bool = False,
 ) -> list[tuple[str, int, fitz.Rect]]:
     """把用户给的 `(doc_id, page, x1, y1, x2, y2)` 规范化为可直接裁剪的矩形列表。
 
@@ -173,9 +126,9 @@ def _normalize_regions(
     1. `doc_id` 不在 `docs` 里(理论上路由层已校验,防御性兜底)→ 丢弃;
     2. 自动 `min/max` 以兼容任意对角线画框顺序;
     3. 越界(`page` 不在 `[0, page_count)`)或宽/高 < 1pt 的区域直接丢弃;
-    4. 坐标按页面边界 clamp;
-    5. `auto_trim=True` 时,对每个区域做"像素扫描去白边"(x/y 双向),
-       让导出的题目紧贴有内容的最小包围盒。
+    4. 坐标按页面边界 clamp。
+
+    框本身就是裁剪边界:不再做任何"自动去白边",用户框多大就导出多大。
 
     Returns:
         `(doc_id, page_index, rect)` 元组列表,顺序与 `question.regions` 一致。
@@ -195,13 +148,14 @@ def _normalize_regions(
         y1 = min(pr.y1, max(region.y1, region.y2))
         if x1 - x0 < 1 or y1 - y0 < 1:
             continue
-        rect = fitz.Rect(x0, y0, x1, y1)
-        if auto_trim:
-            tightened = _content_bbox(page, rect)
-            if tightened.width >= 1 and tightened.height >= 1:
-                rect = tightened
-        out.append((region.doc_id, region.page, rect))
+        out.append((region.doc_id, region.page, fitz.Rect(x0, y0, x1, y1)))
     return out
+
+
+def shrink_factor(question: Question, default_space: float) -> float:
+    """题目的整体缩放系数 `1 - 留白/100`:单题设置优先,否则用全局留白。PPTX 导出共用。"""
+    space = question.bottom_space if question.bottom_space is not None else default_space
+    return 1 - space / 100
 
 
 def _draw_pdf_footer(page: fitz.Page, text: str, font_size: float = FOOTER_DEFAULT_FONT_SIZE) -> None:
@@ -225,22 +179,22 @@ def build_pdf(
     out_path: Path,
     questions: list[Question],
     bottom_space: float,
-    auto_trim: bool = True,
     footer_text: str | None = None,
     footer_size: float = FOOTER_DEFAULT_FONT_SIZE,
 ) -> int:
     """根据用户给的切分方案,生成一题一页的横版 A4 PDF(区域可来自多份文档)。
 
     实现思路:对每题先把所有区域并到「最大宽度 + 总高度」,先算出恰好铺满
-    A4 横版可用区的等比缩放,再乘以 `(1 - bottom_space/100)` 整体缩小;
+    A4 横版可用区的等比缩放,再乘以 `(1 - 留白/100)` 整体缩小(留白优先取该题自己的
+    `Question.bottom_space`,未设置时用全局 `bottom_space`);
     题区贴左上角排布,各区域左对齐纵向堆叠,右侧与下方留白。使用 `page.show_pdf_page(target, src, page, clip=clip)`
     做矢量裁剪,公式 / 表格 / 图形 100% 保留。
 
     Args:
         doc_paths: `doc_id -> 源 PDF 路径`,支持一次导出引用多份文档。
-        bottom_space: 题目留白百分比(0-80):题目在"铺满可用区"基础上缩小的比例,
+        bottom_space: 全局题目留白百分比(0-80):题目在"铺满可用区"基础上缩小的比例,
             0 表示尽量铺满,40 表示缩到 60%。四周固定留 `PAGE_MARGIN_PT`。
-        auto_trim: 若 True,在裁剪前对每个区域做"像素扫描去白边"(x/y 双向)。
+            单题可用 `Question.bottom_space` 覆盖。
         footer_text: 可选页脚署名,每页左下角灰字。
         footer_size: 署名字号(pt),仅在 footer_text 非空时使用。
 
@@ -255,17 +209,16 @@ def build_pdf(
         margin = PAGE_MARGIN_PT
         avail_w = page_width - 2 * margin
         avail_h = page_height - 2 * margin
-        shrink = 1 - bottom_space / 100
         made = 0
         for q in sorted(questions, key=lambda x: x.no):
-            regions = _normalize_regions(q, docs, auto_trim=auto_trim)
+            regions = _normalize_regions(q, docs)
             if not regions:
                 continue
             common_w = max(rect.width for _, _, rect in regions)
             total_h = sum(rect.height for _, _, rect in regions)
             if common_w <= 0 or total_h <= 0:
                 continue
-            scale = min(avail_w / common_w, avail_h / total_h) * shrink
+            scale = min(avail_w / common_w, avail_h / total_h) * shrink_factor(q, bottom_space)
             page = out.new_page(width=page_width, height=page_height)
             y = margin
             for doc_id, pno, clip in regions:
@@ -291,20 +244,18 @@ def render_regions_to_png(
     doc_paths: dict[str, Path],
     question: Question,
     dpi: int = 220,
-    auto_trim: bool = True,
 ) -> list[bytes]:
     """把一道题的每个区域裁剪渲染为 PNG 字节流,供 PPTX 插入图片使用。
 
     DPI 默认 220:在保持文字清晰的同时控制单题 PNG 大小,
     课堂投影场景完全够用。需要更高清可调高(注意 PPTX 体积线性增长)。
-    `auto_trim=True` 时与 `build_pdf` 保持一致行为:每个区域贴紧内容包围盒。
     """
     images: list[bytes] = []
     docs = _open_all(doc_paths)
     try:
         zoom = dpi / 72.0
         matrix = fitz.Matrix(zoom, zoom)
-        for doc_id, pno, clip in _normalize_regions(question, docs, auto_trim=auto_trim):
+        for doc_id, pno, clip in _normalize_regions(question, docs):
             pix = docs[doc_id][pno].get_pixmap(matrix=matrix, clip=clip, alpha=False)
             images.append(pix.tobytes("png"))
     finally:
@@ -315,20 +266,19 @@ def render_regions_to_png(
 def render_question_preview(
     doc_paths: dict[str, Path],
     question: Question,
-    auto_trim: bool = True,
     dpi: int = 110,
 ) -> bytes | None:
     """把一道题的所有区域纵向拼接为单张 PNG,供前端题目面板实时预览。
 
     多区域拼接策略:以最大区域宽为画布宽,逐段左对齐粘贴(与导出排版一致);
-    若该题无任何有效区域(全越界 / 全空 / 去白边后归零)返回 None。
+    若该题无任何有效区域(全越界 / 全空)返回 None。
     DPI 默认 110:预览质量足够分辨字形,又能压住单张图的体积。
     """
     from PIL import Image  # 局部导入避免顶层依赖泄漏
 
     docs = _open_all(doc_paths)
     try:
-        regions = _normalize_regions(question, docs, auto_trim=auto_trim)
+        regions = _normalize_regions(question, docs)
         if not regions:
             return None
         zoom = dpi / 72.0

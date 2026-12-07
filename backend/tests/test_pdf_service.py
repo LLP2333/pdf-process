@@ -63,7 +63,7 @@ def test_build_pdf_bottom_space_shrinks_toward_top_left(sample_pdf: Path, tmp_pa
 
     def content_bbox(space: float) -> tuple[fitz.Rect, fitz.Rect]:
         out = tmp_path / f"out_{space}.pdf"
-        pdf_service.build_pdf({DOC_A: sample_pdf}, out, questions, bottom_space=space, auto_trim=False)
+        pdf_service.build_pdf({DOC_A: sample_pdf}, out, questions, bottom_space=space)
         doc = fitz.open(out.as_posix())
         try:
             page = doc[0]
@@ -115,7 +115,7 @@ def test_build_pdf_combines_regions_from_two_docs(
         ),
     ]
     made = pdf_service.build_pdf(
-        {DOC_A: sample_pdf, DOC_B: second_pdf}, out, questions, bottom_space=5.0, auto_trim=False
+        {DOC_A: sample_pdf, DOC_B: second_pdf}, out, questions, bottom_space=5.0
     )
     assert made == 1
 
@@ -170,46 +170,41 @@ def test_render_regions_to_png_returns_bytes(sample_pdf: Path) -> None:
         assert b.startswith(b"\x89PNG\r\n\x1a\n"), "应为 PNG 字节流"
 
 
-def test_auto_trim_shrinks_region_in_both_directions(sample_pdf: Path) -> None:
-    """auto_trim=True 时,把整页框进去也会贴紧内容包围盒 —— 纵向与横向都收紧。
-
-    sample_pdf 的内容横向在 72..520pt 之间,纵向从 80pt 起,
-    因此四个方向都应严格向内收。
-    """
+def test_regions_are_cropped_exactly_as_drawn(sample_pdf: Path) -> None:
+    """框本身就是裁剪边界:整页框进去也原样保留,不做任何自动去白边。"""
     doc = fitz.open(sample_pdf.as_posix())
     try:
         page_rect = doc[0].rect
         q = Question(no=1, regions=[_region(0, 0, page_rect.height, x1=0, x2=page_rect.width)])
-        raw = pdf_service._normalize_regions(q, {DOC_A: doc}, auto_trim=False)
-        trimmed = pdf_service._normalize_regions(q, {DOC_A: doc}, auto_trim=True)
+        regions = pdf_service._normalize_regions(q, {DOC_A: doc})
     finally:
         doc.close()
 
-    assert len(raw) == 1 and len(trimmed) == 1
-    raw_rect = raw[0][2]
-    trim_rect = trimmed[0][2]
-    assert trim_rect.height < raw_rect.height
-    assert trim_rect.width < raw_rect.width
-    assert trim_rect.y0 > raw_rect.y0
-    assert trim_rect.y1 < raw_rect.y1
-    assert trim_rect.x0 > raw_rect.x0
-    assert trim_rect.x1 < raw_rect.x1
-    # 内容起点约在 (72, 80),留 2pt 安全边距后应落在其附近
-    assert trim_rect.x0 == pytest.approx(70, abs=6)
-    assert trim_rect.y0 == pytest.approx(66, abs=12)
+    assert len(regions) == 1
+    assert regions[0][2] == page_rect
 
 
-def test_content_bbox_keeps_clip_when_all_white(sample_pdf: Path) -> None:
-    """反例:全白区域去白边应返回原 clip,避免把空白题整没。"""
-    doc = fitz.open(sample_pdf.as_posix())
+def test_question_bottom_space_overrides_global(sample_pdf: Path, tmp_path: Path) -> None:
+    """单题留白优先于全局留白:同样的框,单题设 60% 的那页内容更小;未设置的沿用全局。"""
+    questions = [
+        Question(no=1, regions=[_region(0, 0, 842)]),
+        Question(no=2, regions=[_region(0, 0, 842)], bottom_space=60),
+    ]
+    out = tmp_path / "per_question.pdf"
+    assert pdf_service.build_pdf({DOC_A: sample_pdf}, out, questions, bottom_space=0) == 2
+
+    doc = fitz.open(out.as_posix())
     try:
-        # sample_pdf 顶部 0-60pt 不含任何内容(文字从 y=80 开始)
-        clip = fitz.Rect(0, 0, doc[0].rect.width, 60)
-        bbox = pdf_service._content_bbox(doc[0], clip)
+        heights = []
+        for page in doc:
+            rects = [fitz.Rect(b[:4]) for b in page.get_text("blocks")]
+            heights.append(max(r.y1 for r in rects) - min(r.y0 for r in rects))
     finally:
         doc.close()
 
-    assert bbox == clip
+    assert heights[1] == pytest.approx(heights[0] * 0.4, rel=0.02)
+    assert pdf_service.shrink_factor(questions[0], 25) == pytest.approx(0.75)
+    assert pdf_service.shrink_factor(questions[1], 25) == pytest.approx(0.4)
 
 
 def test_horizontal_clip_excludes_content_outside_x_range(sample_pdf: Path, tmp_path: Path) -> None:
@@ -220,8 +215,8 @@ def test_horizontal_clip_excludes_content_outside_x_range(sample_pdf: Path, tmp_
     blank_q = [Question(no=1, regions=[_region(0, 100, 300, x1=0, x2=60)])]
     text_q = [Question(no=1, regions=[_region(0, 100, 300, x1=0, x2=595)])]
 
-    assert pdf_service.build_pdf({DOC_A: sample_pdf}, out_blank, blank_q, bottom_space=5.0, auto_trim=False) == 1
-    assert pdf_service.build_pdf({DOC_A: sample_pdf}, out_text, text_q, bottom_space=5.0, auto_trim=False) == 1
+    assert pdf_service.build_pdf({DOC_A: sample_pdf}, out_blank, blank_q, bottom_space=5.0) == 1
+    assert pdf_service.build_pdf({DOC_A: sample_pdf}, out_text, text_q, bottom_space=5.0) == 1
 
     doc_blank = fitz.open(out_blank.as_posix())
     doc_text = fitz.open(out_text.as_posix())
@@ -296,7 +291,7 @@ def test_render_question_preview_returns_single_png(sample_pdf: Path, second_pdf
         ],
     )
     png = pdf_service.render_question_preview(
-        {DOC_A: sample_pdf, DOC_B: second_pdf}, q, auto_trim=True
+        {DOC_A: sample_pdf, DOC_B: second_pdf}, q
     )
     assert png is not None
     assert png.startswith(b"\x89PNG\r\n\x1a\n")

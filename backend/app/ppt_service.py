@@ -59,7 +59,6 @@ def build_pptx(
     out_path: Path,
     questions: list[Question],
     bottom_space: float,
-    auto_trim: bool = True,
     footer_text: str | None = None,
     footer_size: float = FOOTER_DEFAULT_FONT_PT,
 ) -> int:
@@ -71,7 +70,7 @@ def build_pptx(
         questions: 用户给的切分方案(`no` + 多区域)。
         bottom_space: 题目留白百分比(0-80):题目在"铺满可用区"基础上缩小的比例,
             与 PDF 导出共用同一参数;四周固定留 `pdf_service.PAGE_MARGIN_PT`。
-        auto_trim: 是否自动去除区域四周白边(与 PDF 导出共用同一开关)。
+            单题可用 `Question.bottom_space` 覆盖。
         footer_text: 可选页脚署名,每张幻灯片左下角灰字。
         footer_size: 署名字号(pt),仅在 footer_text 非空时使用。
 
@@ -87,11 +86,10 @@ def build_pptx(
     margin_in = pdf_service.PAGE_MARGIN_PT / 72.0
     avail_w_in = SLIDE_W_IN - 2 * margin_in
     avail_h_in = SLIDE_H_IN - 2 * margin_in
-    shrink = 1 - bottom_space / 100
 
     made = 0
     for q in sorted(questions, key=lambda x: x.no):
-        pngs = pdf_service.render_regions_to_png(doc_paths, q, auto_trim=auto_trim)
+        pngs = pdf_service.render_regions_to_png(doc_paths, q)
         if not pngs:
             continue
 
@@ -102,7 +100,9 @@ def build_pptx(
         # 再按可用高做二次约束,最后按题目留白整体缩小;各区域贴左对齐,窄区域不被拉伸。
         max_w_px = max(im.width for im in imgs)
         total_h_px = sum(im.height for im in imgs)
-        scale_in_per_px = min(avail_w_in / max_w_px, avail_h_in / total_h_px) * shrink
+        scale_in_per_px = min(avail_w_in / max_w_px, avail_h_in / total_h_px) * pdf_service.shrink_factor(
+            q, bottom_space
+        )
 
         slide = prs.slides.add_slide(blank_layout)
         y_in = margin_in

@@ -11,7 +11,7 @@
 - `POST /api/upload`               上传 PDF,返回 doc_id 与每页预览 PNG 的 URL / 尺寸
 - `GET  /api/pages/{doc_id}/{name}` 静态返回上一接口产生的预览 PNG
 - `POST /api/preview`              单题实时预览(区域自带 doc_id,可跨文档;纵向拼接成单张 PNG)
-- `POST /api/export`               按 {format, bottom_space, auto_trim, footer_text, questions} 矢量裁剪并下载产物
+- `POST /api/export`               按 {format, bottom_space, footer_text, questions} 矢量裁剪并下载产物
 - `POST /api/auto_detect/{doc_id}`  判定文字版 / 扫描件,顺带尝试识别题号给出草稿分割线
 """
 from __future__ import annotations
@@ -233,7 +233,7 @@ def page_image(doc_id: str, name: str) -> FileResponse:
     summary="单题实时预览(返回 PNG)",
     description=(
         "前端在画布上框选/调整题目区域时,会以此接口拉取每道题的纵向拼接预览图。"
-        "请求体 `{question, auto_trim}`;每个区域自带 `doc_id`,一道题可跨多份文档。"
+        "请求体 `{question}`;每个区域自带 `doc_id`,一道题可跨多份文档。"
         "响应 `image/png`,响应头 `X-Empty: 1` 标示该题无有效区域。"
     ),
     responses={
@@ -245,9 +245,7 @@ def preview(payload: PreviewRequest) -> Response:
     """渲染单题预览。返回 1x1 透明 PNG 时附带 `X-Empty: 1`,前端据此显示空态。"""
     doc_paths = _collect_doc_paths([payload.question])
     try:
-        png = pdf_service.render_question_preview(
-            doc_paths, payload.question, auto_trim=payload.auto_trim
-        )
+        png = pdf_service.render_question_preview(doc_paths, payload.question)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"生成预览失败:{exc}") from exc
     if not png:
@@ -265,10 +263,11 @@ def preview(payload: PreviewRequest) -> Response:
     "/api/export",
     summary="按切分方案导出 PDF / PPTX",
     description=(
-        "接收 `{format, bottom_space, auto_trim, footer_text, questions}`;`questions` 中每题由若干 "
+        "接收 `{format, bottom_space, footer_text, questions}`;`questions` 中每题由若干 "
         "`Region` 组成,每个区域用 PDF 原始坐标(pt)给出 `(doc_id, page, x1, y1, x2, y2)`,"
         "可跨页、跨栏、跨多份已上传的文档组合。"
-        "`auto_trim=true` 时,后端会在裁剪前对每个区域做像素扫描去掉四周白边;"
+        "区域按用户框选的范围原样裁剪(不做自动去白边);`bottom_space` 为全局题目留白,"
+        "单题可用 `questions[].bottom_space` 覆盖;"
         "`footer_text` 非空时在每页/每张幻灯片左下角加灰字署名,字号由 `footer_size`(6-24pt,默认 8)控制。"
         "返回:`application/pdf` 或 PPTX 二进制,响应头含 `X-Question-Count` "
         "标示成功生成的题目数,且 `Content-Disposition` 使用 RFC 5987 编码。"
@@ -287,7 +286,7 @@ def export(payload: ExportRequest) -> FileResponse:
       产物保留公式 / 表格 / 图形原貌,一题一页(横版 A4)。
     - `format == "pptx"`:把每个区域以 220 DPI 渲染为 PNG 后插入 16:9 幻灯片,
       题区置顶居中,下方留白方便讲解书写。
-    - `auto_trim`:开启后逐区域去除四周白边,题目内容会被放大到可用区,适合课堂投影。
+    - `bottom_space`:全局题目留白;某题带自己的 `bottom_space` 时以该题为准。
     - `footer_text`:可选署名,每页左下角灰字;`footer_size` 控制字号(6-24pt)。
     - `made == 0` 视为「切分方案没有任何有效区域」(可能宽/高不足 1pt、page 越界),
       返回 422 给前端提示。
@@ -306,7 +305,6 @@ def export(payload: ExportRequest) -> FileResponse:
                 out_path,
                 payload.questions,
                 payload.bottom_space,
-                auto_trim=payload.auto_trim,
                 footer_text=payload.footer_text,
                 footer_size=payload.footer_size,
             )
@@ -322,7 +320,6 @@ def export(payload: ExportRequest) -> FileResponse:
                 out_path,
                 payload.questions,
                 payload.bottom_space,
-                auto_trim=payload.auto_trim,
                 footer_text=payload.footer_text,
                 footer_size=payload.footer_size,
             )

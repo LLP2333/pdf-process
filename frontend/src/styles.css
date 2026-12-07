@@ -227,14 +227,6 @@ kbd {
   font-size: 13px;
 }
 
-.settings-row input[type="checkbox"] {
-  order: -1;
-}
-
-.settings-row:first-child {
-  justify-content: flex-start;
-}
-
 .settings-col {
   flex-direction: column;
   align-items: stretch;
@@ -819,7 +811,6 @@ kbd {
   position: relative;
   border-top: 1px solid var(--panel-border);
   background: #f8fafc;
-  border-radius: 0 0 var(--radius) var(--radius);
   min-height: 56px;
   max-height: 220px;
   overflow: hidden;
@@ -916,4 +907,59 @@ kbd {
   .canvas-hint {
     display: none;
   }
+}
+
+/* 单题留白:卡片底部的一行滑块,只影响这一题(这一页) */
+.qcard-space {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--panel-border);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.qcard-space input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--text-faint);
+}
+
+.qcard-space.own input[type="range"] {
+  accent-color: var(--accent);
+}
+
+.qcard-space-value {
+  width: 32px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.qcard-space.own .qcard-space-value {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.qcard-space-auto,
+.qcard-space-reset {
+  width: 34px;
+  text-align: center;
+  font-size: 12px;
+}
+
+.qcard-space-auto {
+  color: var(--text-faint);
+}
+
+.qcard-space-reset {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.qcard-space-reset:hover {
+  text-decoration: underline;
 }

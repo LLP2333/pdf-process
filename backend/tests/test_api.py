@@ -131,7 +131,6 @@ def test_export_combines_two_documents(
     payload = {
         "format": "pdf",
         "bottom_space": 5,
-        "auto_trim": False,
         "questions": [
             {
                 "no": 1,
@@ -262,7 +261,6 @@ def test_preview_returns_png(client: TestClient, sample_pdf: Path) -> None:
 
     payload = {
         "question": _question(doc_id, y1=80, y2=400),
-        "auto_trim": True,
     }
     resp = client.post("/api/preview", json=payload)
     assert resp.status_code == 200
@@ -276,7 +274,6 @@ def test_preview_empty_regions_returns_x_empty_header(client: TestClient, sample
 
     payload = {
         "question": _question(doc_id, page=99, y1=0, y2=10),
-        "auto_trim": True,
     }
     resp = client.post("/api/preview", json=payload)
     assert resp.status_code == 200
@@ -287,7 +284,6 @@ def test_preview_empty_regions_returns_x_empty_header(client: TestClient, sample
 def test_preview_nonexistent_doc_returns_404(client: TestClient) -> None:
     payload = {
         "question": _question("deadbeefdeadbeef"),
-        "auto_trim": True,
     }
     resp = client.post("/api/preview", json=payload)
     assert resp.status_code == 404

@@ -39,14 +39,14 @@
 | --- | --- | --- |
 | `no` | int (≥1) | 题号,导出按此排序 |
 | `regions` | `Region[]`,≥1 | 按序纵向堆叠 |
+| `bottom_space` | float? (0–80) | 本题单独的题目留白;不传则沿用 `ExportRequest.bottom_space` |
 
 ### `ExportRequest`
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `format` | `"pdf"` \| `"pptx"` | 导出格式 |
-| `bottom_space` | float (0–80,默认 20) | 题目留白百分比:题目贴左上角排布,在铺满可用区的基础上按此比例缩小(20 → 缩到 80%),右侧与下方留出作答空间;四周固定 28pt。PDF 与 PPTX 共用 |
-| `auto_trim` | bool,默认 `true` | 是否自动去除每个区域**四周**(x/y 双向)的白边(像素扫描内容包围盒) |
+| `bottom_space` | float (0–80,默认 20) | 题目留白百分比:题目贴左上角排布,在铺满可用区的基础上按此比例缩小(20 → 缩到 80%),右侧与下方留出作答空间;四周固定 28pt。PDF 与 PPTX 共用;单题可用 `Question.bottom_space` 覆盖 |
 | `footer_text` | string?,≤50 字符 | 可选页脚署名:每页 / 每张幻灯片左下角灰字;留空不加 |
 | `footer_size` | float (6–24),默认 `8` | 署名字号(pt);仅在 `footer_text` 非空时生效 |
 | `source_name` | string? | 上传时的原始文件名,用于拼下载名 |
@@ -57,7 +57,6 @@
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `question` | `Question` | 单题切分;多区域会被纵向拼接成一张 PNG |
-| `auto_trim` | bool,默认 `true` | 同 `ExportRequest.auto_trim` |
 
 ### `DividerSuggestion`
 
@@ -120,7 +119,7 @@ curl http://localhost:8000/api/health
 
 ### `POST /api/preview`
 
-单题实时预览。**路由不再绑定单一文档** —— 区域自带 `doc_id`。后端按 `auto_trim` 处理后,把该题所有区域(可跨页/跨文档)纵向拼接成一张 PNG。
+单题实时预览。**路由不再绑定单一文档** —— 区域自带 `doc_id`。后端按框选范围原样裁剪(不做自动去白边),把该题所有区域(可跨页/跨文档)纵向拼接成一张 PNG。
 
 **请求体** (`PreviewRequest`):
 
@@ -132,8 +131,7 @@ curl http://localhost:8000/api/health
       { "doc_id": "c5743fe2a02c4537", "page": 0, "x1": 40, "y1": 200, "x2": 560, "y2": 842 },
       { "doc_id": "9f21ab34cd56ef78", "page": 1, "x1": 0, "y1": 0, "x2": 595, "y2": 300 }
     ]
-  },
-  "auto_trim": true
+  }
 }
 ```
 
@@ -156,7 +154,6 @@ curl http://localhost:8000/api/health
 {
   "format": "pdf",
   "bottom_space": 5,
-  "auto_trim": true,
   "footer_text": "整理:张老师",
   "footer_size": 10,
   "source_name": "2024期末数学.pdf",

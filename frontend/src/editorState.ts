@@ -263,6 +263,32 @@ export function toggleQuestionExcluded(
   return next;
 }
 
+/** 题目留白的合法区间(百分比),与后端 `bottom_space` 的校验一致。 */
+export const SPACE_MAX = 80;
+
+function clampSpace(value: number): number {
+  return Math.min(SPACE_MAX, Math.max(0, Math.round(value)));
+}
+
+/**
+ * 设置某题单独的题目留白;传 `null` 清除,恢复沿用全局留白。
+ * 题目不存在或值未变时原样返回(不产生历史记录)。
+ */
+export function setQuestionSpace(
+  questions: EditorQuestion[],
+  questionId: string,
+  space: number | null,
+): EditorQuestion[] {
+  const index = questions.findIndex((q) => q.id === questionId);
+  if (index === -1) return questions;
+  const value = space === null ? undefined : clampSpace(space);
+  if (questions[index].space === value) return questions;
+  const next = [...questions];
+  const { space: _old, ...rest } = next[index];
+  next[index] = value === undefined ? rest : { ...rest, space: value };
+  return next;
+}
+
 /** 移除引用了某文档的所有区域(文档被删除时的级联清理);空题一并移除。 */
 export function removeDocRegions(
   questions: EditorQuestion[],
@@ -290,6 +316,7 @@ export const MIN_REGION_SIZE_PT = 4;
  *
  * - 跳过 `excluded` 的题;
  * - 丢弃宽/高不足 `MIN_REGION_SIZE_PT` 或文档已不存在的区域;
+ * - 题目设了单独留白(`space`)时带上 `bottom_space`,否则不带、由后端用全局值;
  * - 题号按最终顺序重排为 1..N(后端按 `no` 排序,跳号会导致顺序错乱)。
  */
 export function buildExportQuestions(
@@ -317,7 +344,9 @@ export function buildExportQuestions(
         y2: r.y2,
       }));
     if (regions.length > 0) {
-      out.push({ no: out.length + 1, regions });
+      const item: Question = { no: out.length + 1, regions };
+      if (q.space !== undefined) item.bottom_space = clampSpace(q.space);
+      out.push(item);
     }
   }
   return out;

@@ -9,8 +9,6 @@ function renderTopBar(overrides: Partial<Parameters<typeof TopBar>[0]> = {}) {
     canRedo: false,
     onUndo: vi.fn(),
     onRedo: vi.fn(),
-    autoTrim: true,
-    onAutoTrimChange: vi.fn(),
     bottomSpace: 5,
     onBottomSpaceChange: vi.fn(),
     footerText: "",
@@ -61,8 +59,8 @@ describe("TopBar", () => {
     fireEvent.change(spaceSlider, { target: { value: "40" } });
     expect(props.onBottomSpaceChange).toHaveBeenCalledWith(40);
 
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect(props.onAutoTrimChange).toHaveBeenCalledWith(false);
+    // 自动去白边功能已移除:弹层里不应再有任何复选框
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("署名字号:未填署名时禁用;填了以后可改且被夹到 6-24", () => {

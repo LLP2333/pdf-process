@@ -56,13 +56,13 @@ def test_bottom_space_bounds(value: float) -> None:
         )
 
 
-def test_auto_trim_defaults_to_true() -> None:
-    """auto_trim 默认 True,前端不传时仍按"去白边"导出;footer 默认不加、字号 8pt;题目留白默认 20%。"""
+def test_export_defaults() -> None:
+    """footer 默认不加、字号 8pt;题目留白默认 20%;单题留白默认不设(沿用全局)。"""
     req = ExportRequest(
         format="pdf",
         questions=[Question(no=1, regions=[_region()])],
     )
-    assert req.auto_trim is True
+    assert req.questions[0].bottom_space is None
     assert req.footer_text is None
     assert req.footer_size == 8.0
     assert req.bottom_space == 20.0
@@ -100,3 +100,11 @@ def test_footer_text_accepts_chinese() -> None:
         questions=[Question(no=1, regions=[_region()])],
     )
     assert req.footer_text == "命题人:张老师"
+
+
+def test_question_bottom_space_bounds() -> None:
+    """单题留白与全局同一区间(0-80):合法值保留,越界拒绝。"""
+    assert Question(no=1, regions=[_region()], bottom_space=35).bottom_space == 35
+    for bad in (-1, 81):
+        with pytest.raises(ValidationError):
+            Question(no=1, regions=[_region()], bottom_space=bad)

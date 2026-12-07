@@ -67,7 +67,6 @@ describe("api.ts", () => {
     const payload: ExportRequest = {
       format: "pdf",
       bottom_space: 5,
-      auto_trim: true,
       footer_text: "整理:张老师",
       footer_size: 14,
       questions: [question()],
@@ -91,7 +90,6 @@ describe("api.ts", () => {
     const r = await exportFile({
       format: "pptx",
       bottom_space: 5,
-      auto_trim: true,
       questions: [question()],
     });
     expect(r.filename).toBe("试卷切割重组.pptx");
@@ -105,7 +103,6 @@ describe("api.ts", () => {
     const r = await exportFile({
       format: "pdf",
       bottom_space: 5,
-      auto_trim: true,
       source_name: "2024期末数学.pdf",
       questions: [question()],
     });
@@ -121,7 +118,6 @@ describe("api.ts", () => {
       exportFile({
         format: "pdf",
         bottom_space: 5,
-        auto_trim: true,
         questions: [question()],
       })
     ).rejects.toThrow("文档不存在或已过期");
@@ -142,7 +138,7 @@ describe("api.ts", () => {
         })
     );
     vi.stubGlobal("fetch", fetchMock);
-    const r = await previewQuestion({ question: question(), auto_trim: true });
+    const r = await previewQuestion({ question: question() });
     expect(r.url).toBe("blob:fake-url");
     expect(r.empty).toBe(true);
     expect(fetchMock).toHaveBeenCalledWith("/api/preview", expect.anything());
@@ -154,7 +150,7 @@ describe("api.ts", () => {
       vi.fn(async () => new Response(JSON.stringify({ detail: "文档不存在或已过期" }), { status: 404 }))
     );
     await expect(
-      previewQuestion({ question: question(), auto_trim: true })
+      previewQuestion({ question: question() })
     ).rejects.toThrow("文档不存在或已过期");
   });
 

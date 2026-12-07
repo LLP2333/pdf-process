@@ -7,9 +7,7 @@ interface Props {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
-  autoTrim: boolean;
-  onAutoTrimChange: (value: boolean) => void;
-  /** 题目留白百分比(0-80):题目贴左上角并按此比例缩小,与后端 `bottom_space` 对齐。 */
+  /** 全局题目留白百分比(0-80):题目贴左上角并按此比例缩小,与后端 `bottom_space` 对齐;单题可在题目卡片上覆盖。 */
   bottomSpace: number;
   onBottomSpaceChange: (value: number) => void;
   footerText: string;
@@ -26,7 +24,7 @@ interface Props {
 /**
  * 顶栏:品牌 + 撤销/重做 + 导出设置(弹出面板)+ 导出按钮。
  *
- * 导出设置(去白边 / 题目留白 / 页脚署名)集中放在一个小弹层里,
+ * 导出设置(题目留白 / 页脚署名)集中放在一个小弹层里,
  * 避免常驻表单挤占画布空间 —— 这些参数一次设置后很少反复改。
  */
 export default function TopBar({
@@ -35,8 +33,6 @@ export default function TopBar({
   canRedo,
   onUndo,
   onRedo,
-  autoTrim,
-  onAutoTrimChange,
   bottomSpace,
   onBottomSpaceChange,
   footerText,
@@ -108,17 +104,9 @@ export default function TopBar({
             </button>
             {settingsOpen && (
               <div className="settings-pop">
-                <label className="settings-row">
-                  <input
-                    type="checkbox"
-                    checked={autoTrim}
-                    onChange={(e) => onAutoTrimChange(e.target.checked)}
-                  />
-                  <span>自动去除区域四周白边</span>
-                </label>
                 <label
                   className="settings-row settings-col"
-                  title="题目固定在左上角;调大后题目按比例缩小,右侧和下方留出作答空间"
+                  title="题目固定在左上角;调大后题目按比例缩小,右侧和下方留出作答空间。某一题想单独调,用右侧题目卡片上的滑块"
                 >
                   <span className="settings-range-head">
                     <span>题目留白</span>

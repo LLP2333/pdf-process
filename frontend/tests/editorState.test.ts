@@ -17,6 +17,7 @@ import {
   normalizeRect,
   redo,
   removeDocRegions,
+  setQuestionSpace,
   replacePresent,
   toggleQuestionExcluded,
   undo,
@@ -160,6 +161,24 @@ describe("buildExportQuestions", () => {
   it("文档已被移除时其区域不参与导出", () => {
     const qs = addQuestionWithRegion([], region({ docId: DOC_B }), "q1", [DOC_A, DOC_B]);
     expect(buildExportQuestions(qs, [DOC_A])).toHaveLength(0);
+  });
+
+  it("单题留白:设置后导出带 bottom_space,清除后不带;越界被夹到 0-80", () => {
+    let qs = addQuestionWithRegion([], region({ y1: 10, y2: 20 }), "q1", [DOC_A]);
+    qs = addQuestionWithRegion(qs, region({ y1: 30, y2: 40 }), "q2", [DOC_A]);
+    const withSpace = setQuestionSpace(qs, "q2", 45);
+    const out = buildExportQuestions(withSpace, [DOC_A]);
+    expect(out[0]).not.toHaveProperty("bottom_space");
+    expect(out[1].bottom_space).toBe(45);
+
+    expect(setQuestionSpace(withSpace, "q2", 200)[1].space).toBe(80);
+    const cleared = setQuestionSpace(withSpace, "q2", null);
+    expect(cleared[1]).not.toHaveProperty("space");
+    expect(buildExportQuestions(cleared, [DOC_A])[1]).not.toHaveProperty("bottom_space");
+
+    // 反例:值未变 / 题目不存在时原样返回,不产生历史记录
+    expect(setQuestionSpace(withSpace, "q2", 45)).toBe(withSpace);
+    expect(setQuestionSpace(withSpace, "nope", 10)).toBe(withSpace);
   });
 
   it("buildPreviewQuestion 对无有效区域的题返回 null", () => {

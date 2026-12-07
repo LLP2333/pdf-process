@@ -47,6 +47,12 @@ class Region(BaseModel):
 class Question(BaseModel):
     no: int = Field(..., ge=1, description="题号(1 起),导出时按此排序")
     regions: list[Region] = Field(..., min_length=1, description="区域按序纵向堆叠")
+    bottom_space: float | None = Field(
+        default=None,
+        ge=0,
+        le=80,
+        description="本题单独的题目留白百分比;不传则沿用 `ExportRequest.bottom_space`。",
+    )
 
 
 class ExportRequest(BaseModel):
@@ -55,11 +61,10 @@ class ExportRequest(BaseModel):
         20.0,
         ge=0,
         le=80,
-        description="题目留白百分比:题目贴左上角,在铺满可用区的基础上按此比例缩小;四周固定留白 28pt。",
-    )
-    auto_trim: bool = Field(
-        True,
-        description="是否自动去除每个区域四周的白边(像素扫描内容包围盒,默认开启)。",
+        description=(
+            "全局题目留白百分比:题目贴左上角,在铺满可用区的基础上按此比例缩小;四周固定留白 28pt。"
+            "单题可用 `Question.bottom_space` 覆盖。"
+        ),
     )
     footer_text: str | None = Field(
         default=None,
@@ -86,7 +91,6 @@ class PreviewRequest(BaseModel):
     """单题实时预览请求:与导出共用切分数据结构,差别只是仅返回一道题的 PNG。"""
 
     question: Question
-    auto_trim: bool = Field(True, description="是否启用自动去白边")
 
 
 class DividerSuggestion(BaseModel):

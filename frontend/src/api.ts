@@ -27,15 +27,16 @@ export interface Region {
 export interface Question {
   no: number;
   regions: Region[];
+  /** 本题单独的题目留白百分比(0-80);不传则沿用 `ExportRequest.bottom_space`。 */
+  bottom_space?: number;
 }
 
 export type ExportFormat = "pdf" | "pptx";
 
 export interface ExportRequest {
   format: ExportFormat;
-  /** 题目下方至少预留的留白,占页高百分比(0-80);左 / 右 / 上固定 28pt。 */
+  /** 全局题目留白百分比(0-80):题目贴左上角并按此比例缩小;单题可用 `Question.bottom_space` 覆盖。 */
   bottom_space: number;
-  auto_trim: boolean;
   /** 可选页脚署名:导出的每页/每张幻灯片左下角灰字;留空不加。 */
   footer_text?: string;
   /** 署名字号(pt,6-24,默认 8);仅在 footer_text 非空时有意义。 */
@@ -47,7 +48,6 @@ export interface ExportRequest {
 
 export interface PreviewRequest {
   question: Question;
-  auto_trim: boolean;
 }
 
 export interface PreviewResult {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { previewQuestion } from "../api";
-import { buildPreviewQuestion } from "../editorState";
+import { SPACE_MAX, buildPreviewQuestion } from "../editorState";
 import { FOOTER_LEFT_PT, PAGE_SIZES, layoutOnPage, type PageFormat } from "../exportLayout";
 import { questionColor } from "../palette";
 import type { DocEntry, EditorQuestion, Selection } from "../types";
@@ -8,15 +8,19 @@ import type { DocEntry, EditorQuestion, Selection } from "../types";
 interface Props {
   questions: EditorQuestion[];
   docs: DocEntry[];
-  autoTrim: boolean;
-  /** 以下三项仅用于页面预览,与导出设置同源。 */
+  /** 全局题目留白(导出设置);题目未单独设置 `space` 时使用。 */
   bottomSpace: number;
+  /** 以下两项仅用于页面预览,与导出设置同源。 */
   footerText: string;
   footerSize: number;
   selection: Selection | null;
   onSelectQuestion: (questionId: string) => void;
   onToggleExcluded: (questionId: string) => void;
   onDeleteQuestion: (questionId: string) => void;
+  /** 调整某题单独的留白(拖动中高频触发);传 null = 恢复跟随全局。 */
+  onQuestionSpaceChange: (questionId: string, space: number | null) => void;
+  /** 一次滑块调整结束(松手 / 松键 / 失焦),用于把整次拖动合并成一步撤销。 */
+  onQuestionSpaceCommit: () => void;
   onMoveQuestion: (fromIndex: number, toIndex: number) => void;
 }
 
@@ -43,15 +47,15 @@ const DEBOUNCE_MS = 300;
 /**
  * 右侧题目面板:每题一张卡片,常驻实时渲染缩略图(替代旧版预览弹窗)。
  *
- * - 缩略图 = 后端 `/api/preview` 的裁剪结果,所见即所得(含自动去白边);
+ * - 缩略图 = 后端 `/api/preview` 的裁剪结果,所见即所得(框多大就裁多大);
  *   可切换为 PDF / PPT 页面预览,排版由前端按导出算法本地计算,调滑块即时生效;
+ * - 每张卡片自带「留白」滑块,可让这一题(= 导出的这一页)不跟随全局留白;
  * - 卡片可拖拽重排(导出顺序)、勾选"导出"、删除、单击跳转画布;
  * - 预览请求串行 + 防抖 + fingerprint 比对,拖动画布中的框不会打爆后端。
  */
 export default function QuestionPanel({
   questions,
   docs,
-  autoTrim,
   bottomSpace,
   footerText,
   footerSize,
@@ -59,9 +63,13 @@ export default function QuestionPanel({
   onSelectQuestion,
   onToggleExcluded,
   onDeleteQuestion,
+  onQuestionSpaceChange,
+  onQuestionSpaceCommit,
   onMoveQuestion,
 }: Props) {
-  const [viewMode, setViewMode] = useState<ViewMode>("pdf");
+  // 按住留白滑块时临时关掉卡片拖拽,否则拖滑块会被当成拖卡片重排
+  const [sliderHeld, setSliderHeld] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>("crop");
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
@@ -92,7 +100,7 @@ export default function QuestionPanel({
     }
 
     for (const q of questions) {
-      const fingerprint = fingerprintOf(q, autoTrim, validDocKey);
+      const fingerprint = fingerprintOf(q, validDocKey);
       const old = entriesRef.current[q.id];
       if (old && old.fingerprint === fingerprint && (old.status === "ok" || old.status === "empty")) {
         continue; // 指纹未变且已有结果 → 跳过,避免无谓重渲染
@@ -106,7 +114,7 @@ export default function QuestionPanel({
         continue;
       }
       try {
-        const { url, empty } = await previewQuestion({ question: payload, auto_trim: autoTrim });
+        const { url, empty } = await previewQuestion({ question: payload });
         const current = entriesRef.current[q.id];
         if (current?.fingerprint !== fingerprint) {
           // 等待期间题目又变了(或被删):丢弃过期响应
@@ -126,7 +134,7 @@ export default function QuestionPanel({
         });
       }
     }
-  }, [questions, autoTrim, validDocIds, validDocKey, patchEntry]);
+  }, [questions, validDocIds, validDocKey, patchEntry]);
 
   useEffect(() => {
     if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
@@ -195,6 +203,8 @@ export default function QuestionPanel({
               }),
             ),
           );
+          const ownSpace = q.space !== undefined;
+          const space = q.space ?? bottomSpace;
           const firstRegion = q.regions[0];
           const meta = [
             multiDoc ? `卷 ${docLabels.join("+")}` : null,
@@ -214,7 +224,7 @@ export default function QuestionPanel({
                   ? " drop-target"
                   : "")
               }
-              draggable
+              draggable={!sliderHeld}
               onDragStart={(e) => {
                 setDragIndex(index);
                 e.dataTransfer.effectAllowed = "move";
@@ -278,7 +288,7 @@ export default function QuestionPanel({
                       url={entry.url}
                       alt={`第 ${index + 1} 题预览`}
                       format={viewMode}
-                      space={bottomSpace}
+                      space={space}
                       footerText={footerText.trim()}
                       footerSize={footerSize}
                     />
@@ -293,6 +303,46 @@ export default function QuestionPanel({
                   <div className={"qcard-fallback" + (entry?.url ? " overlay" : "")}>渲染中…</div>
                 )}
                 {q.excluded && <div className="qcard-skip-badge">不导出</div>}
+              </div>
+              <div
+                className={"qcard-space" + (ownSpace ? " own" : "")}
+                title="只调整这一题(这一页)的留白;不调则跟随「导出设置」里的全局留白"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="qcard-space-label">留白</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={SPACE_MAX}
+                  step={1}
+                  value={space}
+                  aria-label={`第 ${index + 1} 题留白`}
+                  onPointerDown={() => setSliderHeld(true)}
+                  onPointerUp={() => {
+                    setSliderHeld(false);
+                    onQuestionSpaceCommit();
+                  }}
+                  onPointerCancel={() => setSliderHeld(false)}
+                  onKeyUp={onQuestionSpaceCommit}
+                  onBlur={() => {
+                    setSliderHeld(false);
+                    onQuestionSpaceCommit();
+                  }}
+                  onChange={(e) => onQuestionSpaceChange(q.id, Number(e.target.value))}
+                />
+                <span className="qcard-space-value">{space}%</span>
+                {ownSpace ? (
+                  <button
+                    className="qcard-space-reset"
+                    title="恢复跟随全局留白"
+                    aria-label={`第 ${index + 1} 题留白恢复跟随全局`}
+                    onClick={() => onQuestionSpaceChange(q.id, null)}
+                  >
+                    重置
+                  </button>
+                ) : (
+                  <span className="qcard-space-auto">全局</span>
+                )}
               </div>
             </div>
           );
@@ -352,12 +402,12 @@ function releaseUrl(pool: Set<string>, url: string | null | undefined): void {
   pool.delete(url);
 }
 
-function fingerprintOf(q: EditorQuestion, autoTrim: boolean, docKey: string): string {
+function fingerprintOf(q: EditorQuestion, docKey: string): string {
   const regions = q.regions
     .map(
       (r) =>
         `${r.docId}:${r.page}:${r.x1.toFixed(2)},${r.y1.toFixed(2)}-${r.x2.toFixed(2)},${r.y2.toFixed(2)}`,
     )
     .join("|");
-  return `${autoTrim ? 1 : 0}#${docKey}#${regions}`;
+  return `${docKey}#${regions}`;
 }

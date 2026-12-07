@@ -49,7 +49,6 @@ describe("QuestionPanel", () => {
       <QuestionPanel
         questions={[]}
         docs={docs}
-        autoTrim
         bottomSpace={20}
         footerText=""
         footerSize={8}
@@ -57,6 +56,8 @@ describe("QuestionPanel", () => {
         onSelectQuestion={noop}
         onToggleExcluded={noop}
         onDeleteQuestion={noop}
+        onQuestionSpaceChange={noop}
+        onQuestionSpaceCommit={noop}
         onMoveQuestion={noop}
       />,
     );
@@ -76,7 +77,6 @@ describe("QuestionPanel", () => {
       <QuestionPanel
         questions={[q1, q2]}
         docs={docs}
-        autoTrim
         bottomSpace={20}
         footerText=""
         footerSize={8}
@@ -84,6 +84,8 @@ describe("QuestionPanel", () => {
         onSelectQuestion={noop}
         onToggleExcluded={noop}
         onDeleteQuestion={noop}
+        onQuestionSpaceChange={noop}
+        onQuestionSpaceCommit={noop}
         onMoveQuestion={noop}
       />,
     );
@@ -108,7 +110,6 @@ describe("QuestionPanel", () => {
       <QuestionPanel
         questions={[q1]}
         docs={docs}
-        autoTrim
         bottomSpace={20}
         footerText=""
         footerSize={8}
@@ -116,6 +117,8 @@ describe("QuestionPanel", () => {
         onSelectQuestion={onSelect}
         onToggleExcluded={onToggle}
         onDeleteQuestion={onDelete}
+        onQuestionSpaceChange={noop}
+        onQuestionSpaceCommit={noop}
         onMoveQuestion={noop}
       />,
     );
@@ -143,7 +146,6 @@ describe("QuestionPanel", () => {
       <QuestionPanel
         questions={[orphan]}
         docs={docs}
-        autoTrim
         bottomSpace={20}
         footerText=""
         footerSize={8}
@@ -151,6 +153,8 @@ describe("QuestionPanel", () => {
         onSelectQuestion={noop}
         onToggleExcluded={noop}
         onDeleteQuestion={noop}
+        onQuestionSpaceChange={noop}
+        onQuestionSpaceCommit={noop}
         onMoveQuestion={noop}
       />,
     );
@@ -160,12 +164,11 @@ describe("QuestionPanel", () => {
     expect(previewQuestion).not.toHaveBeenCalled();
   });
 
-  it("预览方式可在 裁剪 / PDF / PPT 间切换,默认 PDF 页面预览", async () => {
+  it("预览方式可在 裁剪 / PDF / PPT 间切换,默认裁剪预览", async () => {
     const { container } = render(
       <QuestionPanel
         questions={[makeQuestion("q1")]}
         docs={docs}
-        autoTrim
         bottomSpace={20}
         footerText="张老师"
         footerSize={8}
@@ -173,21 +176,58 @@ describe("QuestionPanel", () => {
         onSelectQuestion={noop}
         onToggleExcluded={noop}
         onDeleteQuestion={noop}
+        onQuestionSpaceChange={noop}
+        onQuestionSpaceCommit={noop}
         onMoveQuestion={noop}
       />,
     );
     await waitFor(() => expect(screen.getByAltText(/题预览/)).toBeInTheDocument(), {
       timeout: 2000,
     });
-    expect(screen.getByRole("button", { name: "PDF" })).toHaveAttribute("aria-pressed", "true");
-    expect(container.querySelector(".page-preview")).not.toBeNull();
-    expect(screen.getByText("张老师")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "裁剪" }));
+    expect(screen.getByRole("button", { name: "裁剪" })).toHaveAttribute("aria-pressed", "true");
     expect(container.querySelector(".page-preview")).toBeNull();
     expect(screen.getByAltText(/题预览/)).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "PDF" }));
+    expect(container.querySelector(".page-preview")).not.toBeNull();
+    expect(screen.getByText("张老师")).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "PPT" }));
     expect(container.querySelector(".page-preview")).not.toBeNull();
+  });
+
+  it("单题留白:未设置时跟随全局,拖动滑块回调该题 id 与新值", () => {
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
+    render(
+      <QuestionPanel
+        questions={[makeQuestion("q1"), makeQuestion("q2", { space: 55 })]}
+        docs={docs}
+        bottomSpace={20}
+        footerText=""
+        footerSize={8}
+        selection={null}
+        onSelectQuestion={noop}
+        onToggleExcluded={noop}
+        onDeleteQuestion={noop}
+        onQuestionSpaceChange={onChange}
+        onQuestionSpaceCommit={onCommit}
+        onMoveQuestion={noop}
+      />,
+    );
+    const first = screen.getByRole("slider", { name: "第 1 题留白" });
+    const second = screen.getByRole("slider", { name: "第 2 题留白" });
+    expect(first).toHaveValue("20"); // 跟随全局
+    expect(second).toHaveValue("55"); // 单独设置
+
+    fireEvent.change(first, { target: { value: "45" } });
+    expect(onChange).toHaveBeenCalledWith("q1", 45);
+    fireEvent.pointerUp(first);
+    expect(onCommit).toHaveBeenCalled();
+
+    // 只有单独设置过的题才有「重置」;点击后传 null 恢复跟随全局
+    expect(screen.queryByRole("button", { name: "第 1 题留白恢复跟随全局" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "第 2 题留白恢复跟随全局" }));
+    expect(onChange).toHaveBeenCalledWith("q2", null);
   });
 });

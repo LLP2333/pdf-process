@@ -23,6 +23,7 @@ import {
   redo,
   removeDocRegions,
   replacePresent,
+  setQuestionSpace,
   toggleQuestionExcluded,
   undo,
   updateRegionRect,
@@ -53,7 +54,6 @@ export default function App() {
   const [zoom, setZoom] = useState(1);
   const [shiftDown, setShiftDown] = useState(false);
 
-  const [autoTrim, setAutoTrim] = useState(true);
   const [bottomSpace, setBottomSpace] = useState(20);
   const [footerText, setFooterText] = useState("");
   const [footerSize, setFooterSize] = useState(8);
@@ -69,6 +69,8 @@ export default function App() {
   const pendingScrollRef = useRef<{ docId: string; page: number } | null>(null);
   // 方向键微调手势:首次按键记住"变更前快照",keyup 时一次性入历史
   const arrowGestureRef = useRef<EditorQuestion[] | null>(null);
+  // 单题留白滑块手势:同上,拖动过程只改 present,松手时一次性入历史
+  const spaceGestureRef = useRef<EditorQuestion[] | null>(null);
 
   const questions = history.present;
   const activeDoc = docs.find((d) => d.docId === activeDocId) ?? null;
@@ -329,6 +331,29 @@ export default function App() {
     setHistory((h) => commit(h, toggleQuestionExcluded(h.present, questionId)));
   }, []);
 
+  /** 拖动单题留白滑块:实时生效但不入历史(传 null = 恢复跟随全局,直接入历史)。 */
+  const handleQuestionSpaceChange = useCallback((questionId: string, space: number | null) => {
+    setHistory((h) => {
+      const next = setQuestionSpace(h.present, questionId, space);
+      if (space === null) return commit(h, next);
+      if (spaceGestureRef.current === null) spaceGestureRef.current = h.present;
+      return replacePresent(h, next);
+    });
+  }, []);
+
+  /** 滑块松手 / 失焦:把整次拖动合并成一步撤销。 */
+  const handleQuestionSpaceCommit = useCallback(() => {
+    setHistory((h) => {
+      const before = spaceGestureRef.current;
+      if (before === null) return h;
+      return commitFrom(h, before);
+    });
+    // Why 延后清空:StrictMode 下 updater 会执行两次,清空放在 updater 里第二次就读不到快照
+    queueMicrotask(() => {
+      spaceGestureRef.current = null;
+    });
+  }, []);
+
   const handleDeleteQuestion = useCallback((questionId: string) => {
     setHistory((h) => commit(h, deleteQuestion(h.present, questionId)));
   }, []);
@@ -401,7 +426,6 @@ export default function App() {
         const { blob, filename, count } = await exportFile({
           format,
           bottom_space: bottomSpace,
-          auto_trim: autoTrim,
           footer_text: footerText.trim() || undefined,
           footer_size: footerSize,
           source_name: docs[0]?.filename,
@@ -422,7 +446,7 @@ export default function App() {
         setExportBusy(null);
       }
     },
-    [exportBusy, exportQuestions, bottomSpace, autoTrim, footerText, footerSize, docs],
+    [exportBusy, exportQuestions, bottomSpace, footerText, footerSize, docs],
   );
 
   useEffect(() => {
@@ -465,8 +489,6 @@ export default function App() {
         canRedo={canRedo(history)}
         onUndo={() => setHistory(undo)}
         onRedo={() => setHistory(redo)}
-        autoTrim={autoTrim}
-        onAutoTrimChange={setAutoTrim}
         bottomSpace={bottomSpace}
         onBottomSpaceChange={setBottomSpace}
         footerText={footerText}
@@ -562,7 +584,6 @@ export default function App() {
           <QuestionPanel
             questions={questions}
             docs={docs}
-            autoTrim={autoTrim}
             bottomSpace={bottomSpace}
             footerText={footerText}
             footerSize={footerSize}
@@ -570,6 +591,8 @@ export default function App() {
             onSelectQuestion={handleSelectQuestion}
             onToggleExcluded={handleToggleExcluded}
             onDeleteQuestion={handleDeleteQuestion}
+            onQuestionSpaceChange={handleQuestionSpaceChange}
+            onQuestionSpaceCommit={handleQuestionSpaceCommit}
             onMoveQuestion={handleMoveQuestion}
           />
         </main>
