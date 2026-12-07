@@ -29,13 +29,27 @@ wait_http() {
   return 1
 }
 
+# 后端用了 `X | None` 注解,pydantic 在 Python < 3.10 上解析会直接报错;
+# macOS 自带的 python3 是 3.9,所以建虚拟环境时要挑一个 >= 3.10 的解释器。
+pick_python() {
+  local c
+  for c in python3.13 python3.12 python3.11 python3.10 python3; do
+    if command -v "$c" >/dev/null 2>&1 &&
+      "$c" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+      echo "$c"; return 0
+    fi
+  done
+  echo "✗ 需要 Python >= 3.10(当前 python3 是 $(python3 -V 2>&1)),请先安装,例如:brew install python@3.12" >&2
+  return 1
+}
+
 start_backend() {
   if is_running backend || [[ -n "$(port_pids "$BACKEND_PORT")" ]]; then
     echo "• backend 已在运行(端口 $BACKEND_PORT)"; return
   fi
   if [[ ! -x "$ROOT/backend/.venv/bin/uvicorn" ]]; then
     echo "• 初始化后端虚拟环境..."
-    python3 -m venv "$ROOT/backend/.venv"
+    "$(pick_python)" -m venv "$ROOT/backend/.venv"
     "$ROOT/backend/.venv/bin/pip" install -q -r "$ROOT/backend/requirements.txt"
   fi
   echo "• 启动 backend..."
