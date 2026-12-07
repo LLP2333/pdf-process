@@ -196,7 +196,7 @@ describe("QuestionPanel", () => {
     expect(container.querySelector(".page-preview")).not.toBeNull();
   });
 
-  it("单题留白:未设置时跟随全局,拖动滑块回调该题 id 与新值", () => {
+  it("单题留白:裁剪模式下隐藏;未设置时跟随全局,拖动滑块回调该题 id 与新值", () => {
     const onChange = vi.fn();
     const onCommit = vi.fn();
     render(
@@ -215,6 +215,10 @@ describe("QuestionPanel", () => {
         onMoveQuestion={noop}
       />,
     );
+    // 默认裁剪预览看不出留白效果 → 不显示滑块;切到 PDF 才出现
+    expect(screen.queryByRole("slider", { name: "第 1 题留白" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "PDF" }));
+
     const first = screen.getByRole("slider", { name: "第 1 题留白" });
     const second = screen.getByRole("slider", { name: "第 2 题留白" });
     expect(first).toHaveValue("20"); // 跟随全局

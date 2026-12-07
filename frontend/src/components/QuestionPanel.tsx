@@ -29,8 +29,9 @@ type ViewMode = "crop" | PageFormat;
 
 const VIEW_MODES: { mode: ViewMode; label: string; title: string }[] = [
   { mode: "crop", label: "裁剪", title: "只看裁剪结果,便于检查框选范围" },
-  { mode: "pdf", label: "PDF", title: "按导出排版预览横版 A4 页面" },
+  // 顺序与顶栏导出按钮一致:先 PPT 后 PDF
   { mode: "pptx", label: "PPT", title: "按导出排版预览 16:9 幻灯片" },
+  { mode: "pdf", label: "PDF", title: "按导出排版预览横版 A4 页面" },
 ];
 
 type Status = "idle" | "loading" | "ok" | "empty" | "error";
@@ -49,7 +50,8 @@ const DEBOUNCE_MS = 300;
  *
  * - 缩略图 = 后端 `/api/preview` 的裁剪结果,所见即所得(框多大就裁多大);
  *   可切换为 PDF / PPT 页面预览,排版由前端按导出算法本地计算,调滑块即时生效;
- * - 每张卡片自带「留白」滑块,可让这一题(= 导出的这一页)不跟随全局留白;
+ * - PDF / PPT 预览下每张卡片带「留白」滑块,可让这一题(= 导出的这一页)不跟随全局留白;
+ *   裁剪预览看不出留白效果,所以该模式下不显示滑块;
  * - 卡片可拖拽重排(导出顺序)、勾选"导出"、删除、单击跳转画布;
  * - 预览请求串行 + 防抖 + fingerprint 比对,拖动画布中的框不会打爆后端。
  */
@@ -304,46 +306,48 @@ export default function QuestionPanel({
                 )}
                 {q.excluded && <div className="qcard-skip-badge">不导出</div>}
               </div>
-              <div
-                className={"qcard-space" + (ownSpace ? " own" : "")}
-                title="只调整这一题(这一页)的留白;不调则跟随「导出设置」里的全局留白"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <span className="qcard-space-label">留白</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={SPACE_MAX}
-                  step={1}
-                  value={space}
-                  aria-label={`第 ${index + 1} 题留白`}
-                  onPointerDown={() => setSliderHeld(true)}
-                  onPointerUp={() => {
-                    setSliderHeld(false);
-                    onQuestionSpaceCommit();
-                  }}
-                  onPointerCancel={() => setSliderHeld(false)}
-                  onKeyUp={onQuestionSpaceCommit}
-                  onBlur={() => {
-                    setSliderHeld(false);
-                    onQuestionSpaceCommit();
-                  }}
-                  onChange={(e) => onQuestionSpaceChange(q.id, Number(e.target.value))}
-                />
-                <span className="qcard-space-value">{space}%</span>
-                {ownSpace ? (
-                  <button
-                    className="qcard-space-reset"
-                    title="恢复跟随全局留白"
-                    aria-label={`第 ${index + 1} 题留白恢复跟随全局`}
-                    onClick={() => onQuestionSpaceChange(q.id, null)}
-                  >
-                    重置
-                  </button>
-                ) : (
-                  <span className="qcard-space-auto">全局</span>
-                )}
-              </div>
+              {viewMode !== "crop" && (
+                <div
+                  className={"qcard-space" + (ownSpace ? " own" : "")}
+                  title="只调整这一题(这一页)的留白;不调则跟随「导出设置」里的全局留白"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <span className="qcard-space-label">留白</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={SPACE_MAX}
+                    step={1}
+                    value={space}
+                    aria-label={`第 ${index + 1} 题留白`}
+                    onPointerDown={() => setSliderHeld(true)}
+                    onPointerUp={() => {
+                      setSliderHeld(false);
+                      onQuestionSpaceCommit();
+                    }}
+                    onPointerCancel={() => setSliderHeld(false)}
+                    onKeyUp={onQuestionSpaceCommit}
+                    onBlur={() => {
+                      setSliderHeld(false);
+                      onQuestionSpaceCommit();
+                    }}
+                    onChange={(e) => onQuestionSpaceChange(q.id, Number(e.target.value))}
+                  />
+                  <span className="qcard-space-value">{space}%</span>
+                  {ownSpace ? (
+                    <button
+                      className="qcard-space-reset"
+                      title="恢复跟随全局留白"
+                      aria-label={`第 ${index + 1} 题留白恢复跟随全局`}
+                      onClick={() => onQuestionSpaceChange(q.id, null)}
+                    >
+                      重置
+                    </button>
+                  ) : (
+                    <span className="qcard-space-auto">全局</span>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
