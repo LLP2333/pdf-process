@@ -51,3 +51,6 @@ export function layoutOnPage(
     height: ((contentH * scale) / ph) * 100,
   };
 }
+
+/** 页脚署名默认颜色,与后端 `pdf_service.FOOTER_DEFAULT_COLOR` 一致。 */
+export const FOOTER_DEFAULT_COLOR = "#8c8c8c";

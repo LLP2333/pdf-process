@@ -68,6 +68,7 @@ describe("api.ts", () => {
       bottom_space: 5,
       footer_text: "整理:张老师",
       footer_size: 14,
+      footer_color: "#dc2626",
       questions: [question()],
     };
     const res = await exportFile(payload);
@@ -78,6 +79,7 @@ describe("api.ts", () => {
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(body.footer_text).toBe("整理:张老师");
     expect(body.footer_size).toBe(14);
+    expect(body.footer_color).toBe("#dc2626");
     expect(body.questions[0].regions[0]).toMatchObject({ doc_id: DOC, x1: 0, x2: 100 });
   });
 

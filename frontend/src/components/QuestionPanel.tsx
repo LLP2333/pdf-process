@@ -13,6 +13,7 @@ interface Props {
   /** 以下两项仅用于页面预览,与导出设置同源。 */
   footerText: string;
   footerSize: number;
+  footerColor: string;
   selection: Selection | null;
   onSelectQuestion: (questionId: string) => void;
   onToggleExcluded: (questionId: string) => void;
@@ -61,6 +62,7 @@ export default function QuestionPanel({
   bottomSpace,
   footerText,
   footerSize,
+  footerColor,
   selection,
   onSelectQuestion,
   onToggleExcluded,
@@ -293,6 +295,7 @@ export default function QuestionPanel({
                       space={space}
                       footerText={footerText.trim()}
                       footerSize={footerSize}
+                      footerColor={footerColor}
                     />
                   ))}
                 {entry?.status === "empty" && (
@@ -363,10 +366,19 @@ interface PagePreviewProps {
   space: number;
   footerText: string;
   footerSize: number;
+  footerColor: string;
 }
 
 /** 把裁剪图按导出排版放到一张缩小的页面上;尺寸以百分比定位,随面板宽度自适应。 */
-function PagePreview({ url, alt, format, space, footerText, footerSize }: PagePreviewProps) {
+function PagePreview({
+  url,
+  alt,
+  format,
+  space,
+  footerText,
+  footerSize,
+  footerColor,
+}: PagePreviewProps) {
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const page = PAGE_SIZES[format];
   const box = natural ? layoutOnPage(natural.w, natural.h, format, space) : null;
@@ -391,6 +403,7 @@ function PagePreview({ url, alt, format, space, footerText, footerSize }: PagePr
             left: `${(FOOTER_LEFT_PT / page.width) * 100}%`,
             // 字号按页宽等比缩放(cqw = 容器宽的 1%),与导出页上的 pt 字号同比例
             fontSize: `${(footerSize / page.width) * 100}cqw`,
+            color: footerColor,
           }}
         >
           {footerText}

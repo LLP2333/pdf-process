@@ -15,6 +15,8 @@ function renderTopBar(overrides: Partial<Parameters<typeof TopBar>[0]> = {}) {
     onFooterTextChange: vi.fn(),
     footerSize: 8,
     onFooterSizeChange: vi.fn(),
+    footerColor: "#8c8c8c",
+    onFooterColorChange: vi.fn(),
     includedCount: 3,
     exportBusy: null,
     onExport: vi.fn(),
@@ -80,6 +82,38 @@ describe("TopBar", () => {
     expect(props.onFooterSizeChange).toHaveBeenCalledWith(14);
     fireEvent.change(sizeInput, { target: { value: "99" } });
     expect(props.onFooterSizeChange).toHaveBeenCalledWith(24);
+  });
+
+  it("署名颜色:预设色块与调色盘都触发回调;未填署名时禁用", () => {
+    const props = renderTopBar({ footerText: "整理:张老师" });
+    fireEvent.click(screen.getByRole("button", { name: "导出设置" }));
+
+    // 当前颜色对应的预设高亮
+    expect(screen.getByRole("button", { name: "署名颜色:灰(默认)" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "署名颜色:红" }));
+    expect(props.onFooterColorChange).toHaveBeenCalledWith("#dc2626");
+
+    const picker = screen.getByLabelText("署名颜色调色盘");
+    expect(picker).toHaveAttribute("type", "color");
+    fireEvent.change(picker, { target: { value: "#123456" } });
+    expect(props.onFooterColorChange).toHaveBeenCalledWith("#123456");
+
+    // 字号滑块与数字框联动同一个回调
+    fireEvent.change(screen.getByRole("slider", { name: "署名字号滑块" }), {
+      target: { value: "18" },
+    });
+    expect(props.onFooterSizeChange).toHaveBeenCalledWith(18);
+  });
+
+  it("署名颜色:未填署名时预设与调色盘禁用,且不显示效果预览", () => {
+    renderTopBar();
+    fireEvent.click(screen.getByRole("button", { name: "导出设置" }));
+    expect(screen.getByRole("button", { name: "署名颜色:红" })).toBeDisabled();
+    expect(screen.getByLabelText("署名颜色调色盘")).toBeDisabled();
+    expect(screen.queryByLabelText("署名效果预览")).toBeNull();
   });
 
   it("未上传文档时不渲染历史与导出区", () => {

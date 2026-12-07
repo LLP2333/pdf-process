@@ -27,6 +27,7 @@ import {
   updateRegionRect,
   type History,
 } from "./editorState";
+import { FOOTER_DEFAULT_COLOR } from "./exportLayout";
 import { questionColor } from "./palette";
 import type { DocEntry, EditorQuestion, EditorRegion, Selection } from "./types";
 
@@ -50,6 +51,7 @@ export default function App() {
   const [bottomSpace, setBottomSpace] = useState(20);
   const [footerText, setFooterText] = useState("");
   const [footerSize, setFooterSize] = useState(8);
+  const [footerColor, setFooterColor] = useState(FOOTER_DEFAULT_COLOR);
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -370,6 +372,7 @@ export default function App() {
           bottom_space: bottomSpace,
           footer_text: footerText.trim() || undefined,
           footer_size: footerSize,
+          footer_color: footerColor,
           source_name: docs[0]?.filename,
           questions: exportQuestions,
         });
@@ -388,7 +391,7 @@ export default function App() {
         setExportBusy(null);
       }
     },
-    [exportBusy, exportQuestions, bottomSpace, footerText, footerSize, docs],
+    [exportBusy, exportQuestions, bottomSpace, footerText, footerSize, footerColor, docs],
   );
 
   useEffect(() => {
@@ -437,6 +440,8 @@ export default function App() {
         onFooterTextChange={setFooterText}
         footerSize={footerSize}
         onFooterSizeChange={setFooterSize}
+        footerColor={footerColor}
+        onFooterColorChange={setFooterColor}
         includedCount={exportQuestions.length}
         exportBusy={exportBusy}
         onExport={doExport}
@@ -516,6 +521,7 @@ export default function App() {
             bottomSpace={bottomSpace}
             footerText={footerText}
             footerSize={footerSize}
+            footerColor={footerColor}
             selection={selection}
             onSelectQuestion={handleSelectQuestion}
             onToggleExcluded={handleToggleExcluded}

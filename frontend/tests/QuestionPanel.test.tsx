@@ -52,6 +52,7 @@ describe("QuestionPanel", () => {
         bottomSpace={20}
         footerText=""
         footerSize={8}
+        footerColor="#8c8c8c"
         selection={null}
         onSelectQuestion={noop}
         onToggleExcluded={noop}
@@ -80,6 +81,7 @@ describe("QuestionPanel", () => {
         bottomSpace={20}
         footerText=""
         footerSize={8}
+        footerColor="#8c8c8c"
         selection={null}
         onSelectQuestion={noop}
         onToggleExcluded={noop}
@@ -113,6 +115,7 @@ describe("QuestionPanel", () => {
         bottomSpace={20}
         footerText=""
         footerSize={8}
+        footerColor="#8c8c8c"
         selection={null}
         onSelectQuestion={onSelect}
         onToggleExcluded={onToggle}
@@ -149,6 +152,7 @@ describe("QuestionPanel", () => {
         bottomSpace={20}
         footerText=""
         footerSize={8}
+        footerColor="#8c8c8c"
         selection={null}
         onSelectQuestion={noop}
         onToggleExcluded={noop}
@@ -172,6 +176,7 @@ describe("QuestionPanel", () => {
         bottomSpace={20}
         footerText="张老师"
         footerSize={8}
+        footerColor="#dc2626"
         selection={null}
         onSelectQuestion={noop}
         onToggleExcluded={noop}
@@ -191,6 +196,7 @@ describe("QuestionPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "PDF" }));
     expect(container.querySelector(".page-preview")).not.toBeNull();
     expect(screen.getByText("张老师")).toBeInTheDocument();
+    expect(screen.getByText("张老师")).toHaveStyle({ color: "#dc2626" });
 
     fireEvent.click(screen.getByRole("button", { name: "PPT" }));
     expect(container.querySelector(".page-preview")).not.toBeNull();
@@ -206,6 +212,7 @@ describe("QuestionPanel", () => {
         bottomSpace={20}
         footerText=""
         footerSize={8}
+        footerColor="#8c8c8c"
         selection={null}
         onSelectQuestion={noop}
         onToggleExcluded={noop}

@@ -256,6 +256,86 @@ kbd {
   accent-color: var(--accent);
 }
 
+/* 页脚署名:文字 + 字号 + 颜色归为一组 */
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.settings-size {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.settings-size input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  max-width: 120px;
+  accent-color: var(--accent);
+}
+
+.settings-size input[type="number"] {
+  width: 52px;
+}
+
+.settings-unit {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.settings-colors {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.color-dot {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+  box-shadow: 0 0 0 1px var(--panel-border);
+  cursor: pointer;
+}
+
+.color-dot.on {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.color-picker {
+  width: 30px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.color-dot:disabled,
+.color-picker:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.settings-footer-preview {
+  padding: 8px 10px;
+  border: 1px dashed var(--panel-border);
+  border-radius: 6px;
+  background: #fff;
+  line-height: 1.2;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* ------------------------------ 首屏 ------------------------------ */
 
 .hero {

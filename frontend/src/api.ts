@@ -41,6 +41,8 @@ export interface ExportRequest {
   footer_text?: string;
   /** 署名字号(pt,6-24,默认 8);仅在 footer_text 非空时有意义。 */
   footer_size?: number;
+  /** 署名颜色(`#RRGGBB`,默认灰 #8c8c8c);仅在 footer_text 非空时有意义。 */
+  footer_color?: string;
   /** 上传时的原始文件名,后端据此拼出下载名 `<原名>_切割重组.<ext>`。 */
   source_name?: string;
   questions: Question[];

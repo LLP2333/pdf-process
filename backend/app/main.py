@@ -11,7 +11,7 @@
 - `POST /api/upload`               上传 PDF,返回 doc_id 与每页预览 PNG 的 URL / 尺寸
 - `GET  /api/pages/{doc_id}/{name}` 静态返回上一接口产生的预览 PNG
 - `POST /api/preview`              单题实时预览(区域自带 doc_id,可跨文档;纵向拼接成单张 PNG)
-- `POST /api/export`               按 {format, bottom_space, footer_text, questions} 矢量裁剪并下载产物
+- `POST /api/export`               按 {format, bottom_space, footer_text, footer_size, footer_color, questions} 矢量裁剪并下载产物
 """
 from __future__ import annotations
 
@@ -262,12 +262,12 @@ def preview(payload: PreviewRequest) -> Response:
     "/api/export",
     summary="按切分方案导出 PDF / PPTX",
     description=(
-        "接收 `{format, bottom_space, footer_text, questions}`;`questions` 中每题由若干 "
+        "接收 `{format, bottom_space, footer_text, footer_size, footer_color, questions}`;`questions` 中每题由若干 "
         "`Region` 组成,每个区域用 PDF 原始坐标(pt)给出 `(doc_id, page, x1, y1, x2, y2)`,"
         "可跨页、跨栏、跨多份已上传的文档组合。"
         "区域按用户框选的范围原样裁剪(不做自动去白边);`bottom_space` 为全局题目留白,"
         "单题可用 `questions[].bottom_space` 覆盖;"
-        "`footer_text` 非空时在每页/每张幻灯片左下角加灰字署名,字号由 `footer_size`(6-24pt,默认 8)控制。"
+        "`footer_text` 非空时在每页/每张幻灯片左下角加署名,颜色由 `footer_color`(`#RRGGBB`,默认灰)、字号由 `footer_size`(6-24pt,默认 8)控制。"
         "返回:`application/pdf` 或 PPTX 二进制,响应头含 `X-Question-Count` "
         "标示成功生成的题目数,且 `Content-Disposition` 使用 RFC 5987 编码。"
     ),
@@ -286,7 +286,7 @@ def export(payload: ExportRequest) -> FileResponse:
     - `format == "pptx"`:把每个区域以 220 DPI 渲染为 PNG 后插入 16:9 幻灯片,
       题区置顶居中,下方留白方便讲解书写。
     - `bottom_space`:全局题目留白;某题带自己的 `bottom_space` 时以该题为准。
-    - `footer_text`:可选署名,每页左下角灰字;`footer_size` 控制字号(6-24pt)。
+    - `footer_text`:可选署名,每页左下角;`footer_size` 控制字号(6-24pt),`footer_color` 控制颜色(`#RRGGBB`,默认灰)。
     - `made == 0` 视为「切分方案没有任何有效区域」(可能宽/高不足 1pt、page 越界),
       返回 422 给前端提示。
 
@@ -306,6 +306,7 @@ def export(payload: ExportRequest) -> FileResponse:
                 payload.bottom_space,
                 footer_text=payload.footer_text,
                 footer_size=payload.footer_size,
+                footer_color=payload.footer_color,
             )
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(status_code=500, detail=f"导出 PDF 失败:{exc}") from exc
@@ -321,6 +322,7 @@ def export(payload: ExportRequest) -> FileResponse:
                 payload.bottom_space,
                 footer_text=payload.footer_text,
                 footer_size=payload.footer_size,
+                footer_color=payload.footer_color,
             )
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(status_code=500, detail=f"导出 PPTX 失败:{exc}") from exc

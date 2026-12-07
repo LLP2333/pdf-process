@@ -49,6 +49,7 @@
 | `bottom_space` | float (0–80,默认 20) | 题目留白百分比:题目贴左上角排布,在铺满可用区的基础上按此比例缩小(20 → 缩到 80%),右侧与下方留出作答空间;四周固定 28pt。PDF 与 PPTX 共用;单题可用 `Question.bottom_space` 覆盖 |
 | `footer_text` | string?,≤50 字符 | 可选页脚署名:每页 / 每张幻灯片左下角灰字;留空不加 |
 | `footer_size` | float (6–24),默认 `8` | 署名字号(pt);仅在 `footer_text` 非空时生效 |
+| `footer_color` | string,`#RRGGBB`,默认 `#8c8c8c` | 署名颜色;仅在 `footer_text` 非空时生效,格式不符返回 422 |
 | `source_name` | string? | 上传时的原始文件名,用于拼下载名 |
 | `questions` | `Question[]`,≥1 | 切分方案 |
 
@@ -137,6 +138,7 @@ curl http://localhost:8000/api/health
   "bottom_space": 5,
   "footer_text": "整理:张老师",
   "footer_size": 10,
+  "footer_color": "#8c8c8c",
   "source_name": "2024期末数学.pdf",
   "questions": [
     { "no": 1,

@@ -22,19 +22,23 @@ SLIDE_W_IN = 13.333
 SLIDE_H_IN = 7.5
 
 # 页脚署名排版:左下角灰字,与 PDF 导出的视觉位置保持一致(18pt ≈ 0.25in);
-# 字号由请求的 footer_size 控制(6-24pt,默认 8)。
+# 字号由请求的 footer_size 控制(6-24pt,默认 8),颜色由 footer_color 控制(默认灰)。
 FOOTER_LEFT_IN = 0.25
 FOOTER_WIDTH_IN = 6.0
 FOOTER_DEFAULT_FONT_PT = 8.0
-FOOTER_COLOR = RGBColor(0x8C, 0x8C, 0x8C)
 
 
 def _emu(inches: float) -> Emu:
     return Inches(inches)
 
 
-def _add_footer(slide, text: str, font_size_pt: float = FOOTER_DEFAULT_FONT_PT) -> None:
-    """在幻灯片左下角加一行灰字署名文本框(字号可调)。
+def _add_footer(
+    slide,
+    text: str,
+    font_size_pt: float = FOOTER_DEFAULT_FONT_PT,
+    color: str = pdf_service.FOOTER_DEFAULT_COLOR,
+) -> None:
+    """在幻灯片左下角加一行署名文本框(字号、颜色可调,默认灰色)。
 
     文本框高度随字号增长(1.6 倍行高),并把文字锚在框底部,
     这样不管字号多大,署名的"底边"都稳定贴在幻灯片左下角。
@@ -51,7 +55,7 @@ def _add_footer(slide, text: str, font_size_pt: float = FOOTER_DEFAULT_FONT_PT) 
     frame.vertical_anchor = MSO_ANCHOR.BOTTOM
     run = frame.paragraphs[0].runs[0]
     run.font.size = Pt(font_size_pt)
-    run.font.color.rgb = FOOTER_COLOR
+    run.font.color.rgb = RGBColor(*pdf_service.hex_to_rgb(color))
 
 
 def build_pptx(
@@ -61,6 +65,7 @@ def build_pptx(
     bottom_space: float,
     footer_text: str | None = None,
     footer_size: float = FOOTER_DEFAULT_FONT_PT,
+    footer_color: str = pdf_service.FOOTER_DEFAULT_COLOR,
 ) -> int:
     """生成一题一张幻灯片的 16:9 PPTX。
 
@@ -73,6 +78,7 @@ def build_pptx(
             单题可用 `Question.bottom_space` 覆盖。
         footer_text: 可选页脚署名,每张幻灯片左下角灰字。
         footer_size: 署名字号(pt),仅在 footer_text 非空时使用。
+        footer_color: 署名颜色(`#RRGGBB`),仅在 footer_text 非空时使用。
 
     Returns:
         成功生成的幻灯片数(过滤掉空区域题目后)。
@@ -118,7 +124,7 @@ def build_pptx(
             )
             y_in += h_in
         if footer_text:
-            _add_footer(slide, footer_text, font_size_pt=footer_size)
+            _add_footer(slide, footer_text, font_size_pt=footer_size, color=footer_color)
         made += 1
 
     if made == 0:

@@ -108,3 +108,13 @@ def test_question_bottom_space_bounds() -> None:
     for bad in (-1, 81):
         with pytest.raises(ValidationError):
             Question(no=1, regions=[_region()], bottom_space=bad)
+
+
+def test_footer_color_default_and_format() -> None:
+    """署名颜色默认灰 #8c8c8c;只接受 `#RRGGBB`,其它写法(颜色名 / 3 位简写 / 缺 #)拒绝。"""
+    base = dict(format="pdf", questions=[Question(no=1, regions=[_region()])])
+    assert ExportRequest(**base).footer_color == "#8c8c8c"
+    assert ExportRequest(**base, footer_color="#E11D48").footer_color == "#E11D48"
+    for bad in ("red", "#fff", "8c8c8c", "#12345g"):
+        with pytest.raises(ValidationError):
+            ExportRequest(**base, footer_color=bad)

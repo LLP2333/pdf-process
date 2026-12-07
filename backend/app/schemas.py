@@ -77,6 +77,11 @@ class ExportRequest(BaseModel):
         le=24,
         description="页脚署名字号(pt),仅在 footer_text 非空时生效;默认 8pt。",
     )
+    footer_color: str = Field(
+        default="#8c8c8c",
+        pattern=r"^#[0-9a-fA-F]{6}$",
+        description="页脚署名颜色,`#RRGGBB` 十六进制;仅在 footer_text 非空时生效,默认灰色 #8c8c8c。",
+    )
     source_name: str | None = Field(
         default=None,
         description=(

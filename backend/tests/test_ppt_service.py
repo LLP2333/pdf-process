@@ -94,3 +94,24 @@ def test_build_pptx_footer_size_controls_font_size(sample_pdf: Path, tmp_path: P
     ]
     assert runs, "应能找到署名 run"
     assert runs[0].font.size == Pt(14)
+
+
+def test_build_pptx_footer_color_controls_run_color(sample_pdf: Path, tmp_path: Path) -> None:
+    """footer_color 应落到署名 run 的颜色上。"""
+    questions = [Question(no=1, regions=[_region(0, 120, 300)])]
+    out = tmp_path / "footer_color.pptx"
+    ppt_service.build_pptx(
+        {DOC_A: sample_pdf}, out, questions, bottom_space=5.0, footer_text="张老师", footer_color="#1d4ed8"
+    )
+    prs = Presentation(out.as_posix())
+    runs = [
+        run
+        for slide in prs.slides
+        for shape in slide.shapes
+        if shape.has_text_frame
+        for para in shape.text_frame.paragraphs
+        for run in para.runs
+        if "张老师" in run.text
+    ]
+    assert runs, "应能找到署名 run"
+    assert str(runs[0].font.color.rgb) == "1D4ED8"

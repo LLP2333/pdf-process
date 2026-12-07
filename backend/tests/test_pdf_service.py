@@ -281,6 +281,32 @@ def test_build_pdf_footer_size_controls_font_size(sample_pdf: Path, tmp_path: Pa
     assert spans[0]["size"] == pytest.approx(14.0, abs=0.5)
 
 
+def test_build_pdf_footer_color_controls_text_color(sample_pdf: Path, tmp_path: Path) -> None:
+    """footer_color 应真实落到署名文字颜色上;不传时是默认灰 #8c8c8c。"""
+    questions = [Question(no=1, regions=[_region(0, 120, 300)])]
+
+    def footer_color(**kwargs: str) -> int:
+        out = tmp_path / f"footer_{len(kwargs)}.pdf"
+        pdf_service.build_pdf(
+            {DOC_A: sample_pdf}, out, questions, bottom_space=5.0, footer_text="张老师", **kwargs
+        )
+        doc = fitz.open(out.as_posix())
+        try:
+            return next(
+                span["color"]
+                for block in doc[0].get_text("dict")["blocks"]
+                if block.get("type") == 0
+                for line in block.get("lines", [])
+                for span in line.get("spans", [])
+                if "张老师" in span.get("text", "")
+            )
+        finally:
+            doc.close()
+
+    assert footer_color(footer_color="#E11D48") == 0xE11D48
+    assert footer_color() == 0x8C8C8C
+
+
 def test_render_question_preview_returns_single_png(sample_pdf: Path, second_pdf: Path) -> None:
     """跨页 + 跨文档的一题应当被纵向拼接为一张 PNG。"""
     q = Question(

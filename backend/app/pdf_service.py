@@ -25,11 +25,11 @@ PAGE_MARGIN_PT = 28.0
 
 # 页脚署名的排版常量:左下角灰字,固定贴着纸面左下角(不随题目留白变化,
 # 因为题区置顶排布,底部天然留白,固定位置能保证多页产物署名整齐一致)。
-# 字号由请求的 footer_size 控制(6-24pt,默认 8)。
+# 字号由请求的 footer_size 控制(6-24pt,默认 8),颜色由 footer_color 控制(#RRGGBB,默认灰)。
 FOOTER_DEFAULT_FONT_SIZE = 8.0
 FOOTER_MARGIN_X = 18.0
 FOOTER_BASELINE_FROM_BOTTOM = 12.0
-FOOTER_COLOR = (0.55, 0.55, 0.55)
+FOOTER_DEFAULT_COLOR = "#8c8c8c"
 
 def open_doc(pdf_path: Path) -> fitz.Document:
     """打开 PDF 文档。封装一层方便测试 mock 与未来切换其它后端。"""
@@ -137,8 +137,19 @@ def shrink_factor(question: Question, default_space: float) -> float:
     return 1 - space / 100
 
 
-def _draw_pdf_footer(page: fitz.Page, text: str, font_size: float = FOOTER_DEFAULT_FONT_SIZE) -> None:
-    """在页面左下角画一行灰字署名(字号可调)。
+def hex_to_rgb(color: str) -> tuple[int, int, int]:
+    """把 `#RRGGBB` 解析成 0-255 的三元组(格式已由 schema 校验)。PPTX 导出共用。"""
+    value = color.lstrip("#")
+    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+
+
+def _draw_pdf_footer(
+    page: fitz.Page,
+    text: str,
+    font_size: float = FOOTER_DEFAULT_FONT_SIZE,
+    color: str = FOOTER_DEFAULT_COLOR,
+) -> None:
+    """在页面左下角画一行署名(字号、颜色可调,默认灰色)。
 
     Why 用内置 CJK 字体 `china-s`:默认 `helv` 不含中文字形,中文署名会变乱码;
     `china-s` 是 PyMuPDF 自带的 CID 字体,无需外部字体文件即可覆盖中日韩 + ASCII。
@@ -149,7 +160,7 @@ def _draw_pdf_footer(page: fitz.Page, text: str, font_size: float = FOOTER_DEFAU
         text,
         fontsize=font_size,
         fontname="china-s",
-        color=FOOTER_COLOR,
+        color=tuple(c / 255 for c in hex_to_rgb(color)),
     )
 
 
@@ -160,6 +171,7 @@ def build_pdf(
     bottom_space: float,
     footer_text: str | None = None,
     footer_size: float = FOOTER_DEFAULT_FONT_SIZE,
+    footer_color: str = FOOTER_DEFAULT_COLOR,
 ) -> int:
     """根据用户给的切分方案,生成一题一页的横版 A4 PDF(区域可来自多份文档)。
 
@@ -176,6 +188,7 @@ def build_pdf(
             单题可用 `Question.bottom_space` 覆盖。
         footer_text: 可选页脚署名,每页左下角灰字。
         footer_size: 署名字号(pt),仅在 footer_text 非空时使用。
+        footer_color: 署名颜色(`#RRGGBB`),仅在 footer_text 非空时使用。
 
     Returns:
         实际写入的题目数(过滤掉空区域的题目后)。
@@ -207,7 +220,7 @@ def build_pdf(
                 page.show_pdf_page(target, docs[doc_id], pno, clip=clip)
                 y += th
             if footer_text:
-                _draw_pdf_footer(page, footer_text, font_size=footer_size)
+                _draw_pdf_footer(page, footer_text, font_size=footer_size, color=footer_color)
             made += 1
         if made == 0:
             # PyMuPDF 不支持保存 0 页 PDF;此时把决定权交给上层(返回 422)
