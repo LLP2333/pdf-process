@@ -14,9 +14,9 @@
 docker compose up -d --build
 ```
 
-浏览器打开 <http://localhost:8080>。
+浏览器打开 <http://127.0.0.1:8080>。
 
-修改宿主机端口:编辑 [`compose.yaml`](./compose.yaml) 中的 `ports: "8080:80"`。
+默认仅监听本机。端口冲突时在项目根目录的 `.env` 中设置 `PDF_PORT=8100` 后重新启动。公网访问、离线部署和数据迁移见[服务器部署](./docs/deployment.md)。
 
 ## 使用步骤
 
