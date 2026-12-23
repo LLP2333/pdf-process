@@ -4,14 +4,14 @@
 
 - **后端**:Python · FastAPI · PyMuPDF · python-pptx
 - **前端**:React · Vite · TypeScript · react-konva
-- **部署**:Docker Compose
+- **部署**：一个 `pdf-process` 镜像和一个容器。FastAPI 同时提供页面与 API。
 
 核心是**做到极致的手动框选**:上传一份或多份 PDF → 在画布上**拖拽画框**圈出每道题(支持左右分栏、跨页、跨试卷组题)→ 右侧实时预览裁剪效果 → 一键导出**横版 A4 PDF** 或 **16:9 PPTX**,一题一页、题区贴左上角、右侧与下方留白方便讲解书写,可选在每页左下角加署名。
 
 ## 一键启动(Docker Compose)
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build --wait
 ```
 
 浏览器打开 <http://127.0.0.1:8080>。

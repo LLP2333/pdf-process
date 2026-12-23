@@ -11,7 +11,7 @@
 ```bash
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-test.txt
 EXAM_SPLITTER_DATA_DIR=$(cd .. && pwd) \
   uvicorn app.main:app --reload --port 8000
 ```
@@ -32,12 +32,6 @@ EXAM_SPLITTER_DATA_DIR=$(cd .. && pwd) \
 | `EXAM_SPLITTER_MAX_STORAGE_MB` | `2048`(2GB) | `uploads + outputs` 总占用软上限;超出按 LRU 清理保护期外的旧 doc,清不下来时本次上传 507 |
 | `EXAM_SPLITTER_PROTECT_SECONDS` | `300`(5min) | LRU 清理保护期:最近 N 秒动过的 doc 不会被强制清理 |
 
-前端容器(`nginx`)同步可配:
-
-| 变量 | 默认 | 说明 |
-| --- | --- | --- |
-| `CLIENT_MAX_BODY_SIZE` | `80m` | nginx 反代单请求体上限。**必须 ≥ 后端 `EXAM_SPLITTER_MAX_UPLOAD_MB`**,否则大文件会被反代提前砍掉,后端拿不到机会返回 413 |
-
 ## 前端
 
 ```bash
@@ -50,7 +44,7 @@ npm run dev          # http://localhost:5173,/api 自动代理到 :8000
 
 ## 一键(Docker Compose)
 
-在项目根目录执行 `docker compose up -d --build`，访问 <http://127.0.0.1:8080>。Compose 自动创建项目网络，前端通过服务名 `backend:8000` 访问后端。端口、文件保留、独立 HTTPS 入口和迁移步骤见[服务器部署](./deployment.md)。
+在项目根目录执行 `docker compose up -d --build --wait`，访问 <http://127.0.0.1:8080>。单个 `app` 服务在容器的 8000 端口提供页面和 API。端口、文件保留、独立 HTTPS 入口和迁移步骤见[服务器部署](./deployment.md)。
 
 ## Windows 桌面客户端(单文件 exe)
 
@@ -109,8 +103,8 @@ pyinstaller --noconfirm --clean desktop/exam_splitter.spec
 | 前端构建 | `cd frontend && npm run build` |
 | 前端测试 | `cd frontend && npm test` |
 | 前端测试监听 | `cd frontend && npm run test:watch` |
-| Docker 重新构建 | `docker compose up -d --build` |
-| 实时日志 | `docker compose logs -f backend` |
+| Docker 重新构建 | `docker compose up -d --build --wait` |
+| 实时日志 | `docker compose logs -f app` |
 | 停服并清理容器 | `docker compose down` |
 
 ## 调试技巧

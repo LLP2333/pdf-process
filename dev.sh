@@ -50,7 +50,7 @@ start_backend() {
   if [[ ! -x "$ROOT/backend/.venv/bin/uvicorn" ]]; then
     echo "• 初始化后端虚拟环境..."
     "$(pick_python)" -m venv "$ROOT/backend/.venv"
-    "$ROOT/backend/.venv/bin/pip" install -q -r "$ROOT/backend/requirements.txt"
+    "$ROOT/backend/.venv/bin/pip" install -q -r "$ROOT/backend/requirements-test.txt"
   fi
   echo "• 启动 backend..."
   (

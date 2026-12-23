@@ -38,7 +38,7 @@ cd backend
 
 ### 期望状态
 
-当前:**61 passed**。
+当前:**58 passed**。
 
 ## 前端 — vitest + Testing Library
 
@@ -68,7 +68,16 @@ npm run build           # 顺带 tsc -b 严格类型检查
 
 ### 期望状态
 
-当前:**40 passed**;`npm run build` 通过。
+当前:**45 passed**;`npm run build` 通过。
+
+## 单镜像验收
+
+在项目根目录启动容器后执行以下命令。脚本从标准输入运行，检查首页、JS、CSS、健康接口和测试依赖隔离。
+
+```bash
+docker compose up -d --build --wait
+docker compose exec -T app python - < tests/check_image.py
+```
 
 ## CI 建议
 
@@ -76,7 +85,7 @@ npm run build           # 顺带 tsc -b 严格类型检查
 
 ```yaml
 backend:
-  - python -m pip install -r backend/requirements.txt
+  - python -m pip install -r backend/requirements-test.txt
   - pytest backend
 frontend:
   - cd frontend && npm ci && npm run build && npm test

@@ -10,15 +10,16 @@
 .
 ├── backend/
 │   ├── app/
+│   │   ├── web.py             # Docker 入口，挂载前端构建产物
 │   │   ├── main.py            # FastAPI 入口与路由
 │   │   ├── pdf_service.py     # PyMuPDF:预览渲染 + 多文档矢量裁剪导出 PDF + 页脚署名
 │   │   ├── ppt_service.py     # python-pptx:渲图后插入 16:9 PPTX
 │   │   ├── schemas.py         # Pydantic 模型(请求/响应契约)
 │   │   └── storage.py         # uploads/outputs 目录约定与过期清理
 │   ├── tests/                 # pytest:单元 + API 集成
-│   ├── requirements.txt
-│   ├── pytest.ini
-│   └── Dockerfile
+│   ├── requirements.txt       # 运行依赖
+│   ├── requirements-test.txt  # 运行依赖及测试工具
+│   └── pytest.ini             # 后端测试配置
 ├── frontend/
 │   ├── src/
 │   │   ├── App.tsx                # 顶层状态:docs / history / selection / 导出参数
@@ -39,6 +40,8 @@
 ├── docs/                     # 本目录:开发文档
 ├── uploads/  outputs/        # 运行时数据(gitignore)
 ├── .github/workflows/build-windows.yml
+├── Dockerfile                # 编译前端并组装 Python 运行镜像
+├── tests/check_image.py      # 成品镜像验收
 ├── compose.yaml
 └── README.md
 ```
@@ -78,7 +81,7 @@
 11. **Word 文档不做程序内转换**:.docx 无固定版面,服务端转换(LibreOffice)体积大、公式排版易错,且桌面版 exe 无法打包;上传界面引导用户用 Word/WPS「另存为 PDF」,保真度反而最高。
 12. **无登录、无持久会话**:doc_id 即资源句柄,16 位小写 hex(64 bit 随机不可枚举),过期(默认 24h)自动清理,可通过 `EXAM_SPLITTER_RETENTION` 调整。
 13. **路径遍历防护 + 配额闸门**:所有 doc_id(路由路径与请求体内)统一走白名单;上传流式写盘按 `EXAM_SPLITTER_MAX_UPLOAD_MB`(默认 64MB)实时拒绝;`uploads + outputs` 总占用按 `EXAM_SPLITTER_MAX_STORAGE_MB`(默认 2GB)做软上限,LRU 清理带 5 分钟保护期。
-14. **前后端解耦,Nginx 反代统一同源**;**Windows 桌面客户端**把后端与前端 dist 跑在同一 uvicorn 进程(详见 `desktop/launcher.py`),两者均不受本轮契约变化影响(仍是 `/api/*` 相对路径)。
+14. **同源访问**。Docker 使用 `app.web:app`，先注册 API，再将 `/srv/dist` 挂到根路径。桌面版由启动器挂载打包的前端。本地开发仍由 Vite 转发 `/api/*` 到 `app.main:app`。
 15. **错误返回中文**:所有用户可见错误都用 `HTTPException(detail="中文")`,前端 `api.ts` 统一抽取 `detail` 抛出;导出/上传结果用底部 toast 呈现。
 
 ## 后端模块职责

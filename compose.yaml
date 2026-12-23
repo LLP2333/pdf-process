@@ -1,7 +1,7 @@
 services:
-  backend:
-    build: ./backend
-    image: exam-splitter-backend
+  app:
+    build: .
+    image: pdf-process
     environment:
       - EXAM_SPLITTER_DATA_DIR=/data
       # 单文件上传上限(MB),超出立即 413。默认 64MB
@@ -16,18 +16,12 @@ services:
     volumes:
       - ./uploads:/data/uploads
       - ./outputs:/data/outputs
-    expose:
-      - "8000"
-    restart: unless-stopped
-
-  frontend:
-    build: ./frontend
-    image: exam-splitter-frontend
-    depends_on:
-      - backend
-    # nginx 层兜底单请求体大小,默认 80MB(>= EXAM_SPLITTER_MAX_UPLOAD_MB),让后端有机会返回 413 而非被反代提前砍掉
-    environment:
-      - CLIENT_MAX_BODY_SIZE=${CLIENT_MAX_BODY_SIZE:-80m}
     ports:
-      - "127.0.0.1:${PDF_PORT:-8080}:80"
+      - "127.0.0.1:${PDF_PORT:-8080}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
     restart: unless-stopped
