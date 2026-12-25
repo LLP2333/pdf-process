@@ -3,6 +3,8 @@ import { useRef, useState } from "react";
 interface Props {
   uploading: boolean;
   error: string | null;
+  /** 触控界面没有"拖文件进来"的操作,文案只提点选。 */
+  touchUI: boolean;
   /** 用户选择/拖入若干文件;实际上传由 App 统一处理(与文档栏共用逻辑)。 */
   onFiles: (files: File[]) => void;
 }
@@ -13,7 +15,7 @@ interface Props {
  * 只负责收集文件,不做上传 —— 上传状态与错误由 App 传入,
  * 保证与左侧文档栏"添加 PDF"走同一条代码路径。
  */
-export default function UploadPanel({ uploading, error, onFiles }: Props) {
+export default function UploadPanel({ uploading, error, touchUI, onFiles }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
 
@@ -44,7 +46,11 @@ export default function UploadPanel({ uploading, error, onFiles }: Props) {
       >
         <div className="drop-icon">📄</div>
         <div className="drop-title">
-          {uploading ? "正在解析 PDF…" : "点击选择,或拖拽 PDF 到此处"}
+          {uploading
+            ? "正在解析 PDF…"
+            : touchUI
+              ? "点这里选择 PDF"
+              : "点击选择,或拖拽 PDF 到此处"}
         </div>
         <div className="drop-sub">支持一次选择多份试卷 · 单文件不超过 64MB</div>
         <div className="drop-word-hint">

@@ -15,6 +15,8 @@ interface Props {
   footerSize: number;
   footerColor: string;
   selection: Selection | null;
+  /** 触控界面:改为按住手柄拖动排序(HTML5 拖拽在触屏上要长按才触发,且各浏览器表现不一)。 */
+  touchUI: boolean;
   onSelectQuestion: (questionId: string) => void;
   onToggleExcluded: (questionId: string) => void;
   onDeleteQuestion: (questionId: string) => void;
@@ -46,6 +48,10 @@ interface Entry {
 
 const DEBOUNCE_MS = 300;
 
+/** 拖动排序时,手指距列表上下边缘多近开始自动滚动 / 每帧滚动量(px)。 */
+const EDGE_SCROLL_ZONE = 60;
+const EDGE_SCROLL_STEP = 10;
+
 /**
  * 右侧题目面板:每题一张卡片,常驻实时渲染缩略图(替代旧版预览弹窗)。
  *
@@ -53,7 +59,7 @@ const DEBOUNCE_MS = 300;
  *   可切换为 PDF / PPT 页面预览,排版由前端按导出算法本地计算,调滑块即时生效;
  * - PDF / PPT 预览下每张卡片带「留白」滑块,可让这一题(= 导出的这一页)不跟随全局留白;
  *   裁剪预览看不出留白效果,所以该模式下不显示滑块;
- * - 卡片可拖拽重排(导出顺序)、勾选"导出"、删除、单击跳转画布;
+ * - 卡片可拖拽重排(导出顺序;触控下按住左上角手柄拖动)、勾选"导出"、删除、单击跳转画布;
  * - 预览请求串行 + 防抖 + fingerprint 比对,拖动画布中的框不会打爆后端。
  */
 export default function QuestionPanel({
@@ -64,6 +70,7 @@ export default function QuestionPanel({
   footerSize,
   footerColor,
   selection,
+  touchUI,
   onSelectQuestion,
   onToggleExcluded,
   onDeleteQuestion,
@@ -77,6 +84,9 @@ export default function QuestionPanel({
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  /** 手柄拖动中的指针位置;null = 没在拖。 */
+  const gripRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   // Why ref 镜像:React 18 的 setState updater 惰性执行,串行加载循环里
   // 需要"当下就能读"的最新条目做指纹跳过与过期响应判定,不能依赖 state 闭包。
   const entriesRef = useRef<Record<string, Entry>>({});
@@ -157,6 +167,43 @@ export default function QuestionPanel({
     };
   }, []);
 
+  // ---- 触控排序:按住手柄拖动 ----
+
+  const endDrag = useCallback(() => {
+    gripRef.current = null;
+    setDragIndex(null);
+    setDropIndex(null);
+  }, []);
+
+  /** 更新落点:手指下方的卡片;落在卡片间隙时保持上一个落点。 */
+  const updateDropTarget = useCallback(() => {
+    const grip = gripRef.current;
+    if (!grip) return;
+    const card = document
+      .elementFromPoint(grip.x, grip.y)
+      ?.closest<HTMLElement>("[data-question-index]");
+    if (card) setDropIndex(Number(card.dataset.questionIndex));
+  }, []);
+
+  const gripDragging = touchUI && dragIndex !== null;
+  useEffect(() => {
+    if (!gripDragging) return;
+    // 靠近边缘时持续滚动:手指停住不动也要能滚到屏幕外的题目
+    let frame = requestAnimationFrame(function tick() {
+      const body = bodyRef.current;
+      const grip = gripRef.current;
+      if (body && grip) {
+        const box = body.getBoundingClientRect();
+        const before = body.scrollTop;
+        if (grip.y < box.top + EDGE_SCROLL_ZONE) body.scrollTop -= EDGE_SCROLL_STEP;
+        else if (grip.y > box.bottom - EDGE_SCROLL_ZONE) body.scrollTop += EDGE_SCROLL_STEP;
+        if (body.scrollTop !== before) updateDropTarget();
+      }
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [gripDragging, updateDropTarget]);
+
   const includedCount = questions.reduce((n, q) => (q.excluded ? n : n + 1), 0);
   const multiDoc = docs.length > 1;
 
@@ -183,16 +230,28 @@ export default function QuestionPanel({
           </button>
         ))}
       </div>
-      <div className="qpanel-body">
+      <div className="qpanel-body" ref={bodyRef}>
         {questions.length === 0 && (
           <div className="qpanel-empty">
             还没有题目。
             <br />
-            在中间画布上<b>按住鼠标拖拽</b>,框住一道题的范围即可。
-            <br />
-            <span className="hint">
-              跨页/跨栏的题:先选中该题任意框,再按住 <kbd>Shift</kbd> 拖拽补一块区域。
-            </span>
+            {touchUI ? (
+              <>
+                在试卷上<b>用一根手指拖动</b>,框住一道题的范围即可。
+                <br />
+                <span className="hint">
+                  两根手指可以翻页和缩放。跨页/跨栏的题:点选该题的框,再点下方「补区域」。
+                </span>
+              </>
+            ) : (
+              <>
+                在中间画布上<b>按住鼠标拖拽</b>,框住一道题的范围即可。
+                <br />
+                <span className="hint">
+                  跨页/跨栏的题:先选中该题任意框,再按住 <kbd>Shift</kbd> 拖拽补一块区域。
+                </span>
+              </>
+            )}
           </div>
         )}
         {questions.map((q, index) => {
@@ -220,15 +279,18 @@ export default function QuestionPanel({
           return (
             <div
               key={q.id}
+              data-question-index={index}
               className={
                 "qcard" +
+                (gripDragging && dragIndex === index ? " dragging" : "") +
                 (active ? " active" : "") +
                 (q.excluded ? " excluded" : "") +
                 (dropIndex === index && dragIndex !== null && dragIndex !== index
-                  ? " drop-target"
+                  ? // 往下拖时会落在目标卡片之后,提示线要画在下边
+                    " drop-target" + (dragIndex < index ? " after" : "")
                   : "")
               }
-              draggable={!sliderHeld}
+              draggable={!touchUI && !sliderHeld}
               onDragStart={(e) => {
                 setDragIndex(index);
                 e.dataTransfer.effectAllowed = "move";
@@ -250,7 +312,32 @@ export default function QuestionPanel({
               onClick={() => onSelectQuestion(q.id)}
             >
               <div className="qcard-head">
-                <span className="qcard-grip" title="拖拽调整题目顺序" aria-hidden="true">
+                <span
+                  className="qcard-grip"
+                  title="拖拽调整题目顺序"
+                  aria-hidden="true"
+                  onClick={(e) => touchUI && e.stopPropagation()}
+                  onPointerDown={(e) => {
+                    if (!touchUI || !e.isPrimary) return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    gripRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+                    setDragIndex(index);
+                    setDropIndex(index);
+                  }}
+                  onPointerMove={(e) => {
+                    if (gripRef.current?.pointerId !== e.pointerId) return;
+                    gripRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+                    updateDropTarget();
+                  }}
+                  onPointerUp={(e) => {
+                    if (gripRef.current?.pointerId !== e.pointerId) return;
+                    if (dragIndex !== null && dropIndex !== null && dragIndex !== dropIndex) {
+                      onMoveQuestion(dragIndex, dropIndex);
+                    }
+                    endDrag();
+                  }}
+                  onPointerCancel={endDrag}
+                >
                   ⠿
                 </span>
                 <span className="qcard-no" style={{ background: color }}>
@@ -328,7 +415,10 @@ export default function QuestionPanel({
                       setSliderHeld(false);
                       onQuestionSpaceCommit();
                     }}
-                    onPointerCancel={() => setSliderHeld(false)}
+                    onPointerCancel={() => {
+                      setSliderHeld(false);
+                      onQuestionSpaceCommit();
+                    }}
                     onKeyUp={onQuestionSpaceCommit}
                     onBlur={() => {
                       setSliderHeld(false);

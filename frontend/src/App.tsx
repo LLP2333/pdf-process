@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { exportFile, uploadPdf, type ExportFormat } from "./api";
+import CanvasToolbar, { type CanvasTool } from "./components/CanvasToolbar";
 import DocumentRail from "./components/DocumentRail";
 import PageCanvas, { type CanvasRegion } from "./components/PageCanvas";
 import QuestionPanel from "./components/QuestionPanel";
+import SelectionBar from "./components/SelectionBar";
 import TopBar from "./components/TopBar";
 import UploadPanel from "./components/UploadPanel";
 import {
@@ -28,12 +30,15 @@ import {
   type History,
 } from "./editorState";
 import { FOOTER_DEFAULT_COLOR } from "./exportLayout";
+import { useCanvasViewport } from "./hooks/useCanvasViewport";
+import { useMediaQuery, useTouchUI } from "./hooks/useInputMode";
 import { questionColor } from "./palette";
 import type { DocEntry, EditorQuestion, EditorRegion, Selection } from "./types";
 
-const ZOOM_MIN = 0.5;
-const ZOOM_MAX = 2;
-const ZOOM_STEP = 0.25;
+/** 窄于此宽度时两侧栏都收成抽屉(平板竖屏 / 分屏)。 */
+const BOTH_DRAWERS = "(max-width: 900px)";
+/** 触控横屏:只把文档栏收起,题目面板常驻,页面仍能接近原始大小。 */
+const TOUCH_RAIL_DRAWER = "(max-width: 1300px)";
 
 interface Toast {
   kind: "ok" | "err";
@@ -45,8 +50,18 @@ export default function App() {
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
   const [history, setHistory] = useState<History>(() => emptyHistory());
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [zoom, setZoom] = useState(1);
   const [shiftDown, setShiftDown] = useState(false);
+
+  // 触控:单指工具、「补区域」等待状态(等价于按住 Shift)、收起的侧栏
+  const touchUI = useTouchUI();
+  const [tool, setTool] = useState<CanvasTool>("draw");
+  const [appendArmed, setAppendArmed] = useState(false);
+  const [drawer, setDrawer] = useState<"docs" | "questions" | null>(null);
+  const panelIsDrawer = useMediaQuery(BOTH_DRAWERS);
+  const railIsDrawer = useMediaQuery(touchUI ? TOUCH_RAIL_DRAWER : BOTH_DRAWERS);
+  const drawerVisible =
+    (drawer === "docs" && railIsDrawer) || (drawer === "questions" && panelIsDrawer);
+  const { scrollRef, pagesRef, zoom, isFit, zoomBy, zoomToFit } = useCanvasViewport(touchUI);
 
   const [bottomSpace, setBottomSpace] = useState(20);
   const [footerText, setFooterText] = useState("");
@@ -60,12 +75,14 @@ export default function App() {
 
   const pageRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const pendingScrollRef = useRef<{ docId: string; page: number } | null>(null);
-  // 方向键微调手势:首次按键记住"变更前快照",keyup 时一次性入历史
-  const arrowGestureRef = useRef<EditorQuestion[] | null>(null);
+  // 微调手势(方向键 / 触控微调按钮):首次移动记住"变更前快照",松开时一次性入历史
+  const nudgeGestureRef = useRef<EditorQuestion[] | null>(null);
   // 单题留白滑块手势:同上,拖动过程只改 present,松手时一次性入历史
   const spaceGestureRef = useRef<EditorQuestion[] | null>(null);
 
   const questions = history.present;
+  const presentRef = useRef(questions);
+  presentRef.current = questions;
   const activeDoc = docs.find((d) => d.docId === activeDocId) ?? null;
   const docOrder = useMemo(() => docs.map((d) => d.docId), [docs]);
 
@@ -118,6 +135,11 @@ export default function App() {
 
   const handleRemoveDoc = useCallback(
     (docId: string) => {
+      // 触控下 × 常驻显示、容易误触,而移除文档无法撤销,所以有题目时先确认
+      const inUse = questions.some((q) => q.regions.some((r) => r.docId === docId));
+      if (touchUI && inUse && !window.confirm("移除此文档会一并删除它的题目,且无法撤销。确定移除?")) {
+        return;
+      }
       const remaining = docs.filter((d) => d.docId !== docId);
       setDocs(remaining);
       if (activeDocId === docId) setActiveDocId(remaining[0]?.docId ?? null);
@@ -125,7 +147,7 @@ export default function App() {
       setHistory((h) => emptyHistory(removeDocRegions(h.present, docId)));
       setSelection(null);
     },
-    [docs, activeDocId],
+    [docs, activeDocId, questions, touchUI],
   );
 
   // ---------------------------------------------------------------------
@@ -135,6 +157,7 @@ export default function App() {
   const handleDrawRegion = useCallback(
     (rect: { page: number; x1: number; y1: number; x2: number; y2: number }, append: boolean) => {
       if (!activeDocId) return;
+      setAppendArmed(false);
       const region: EditorRegion = {
         id: newId("r"),
         docId: activeDocId,
@@ -171,7 +194,49 @@ export default function App() {
     setSelection(sel);
   }, []);
 
-  const handleDeselect = useCallback(() => setSelection(null), []);
+  // 等待补区域时误点空白不应丢掉选中的题
+  const handleDeselect = useCallback(() => {
+    if (!appendArmed) setSelection(null);
+  }, [appendArmed]);
+
+  const handleDeleteSelected = useCallback(() => {
+    if (!selection) return;
+    setHistory((h) => commit(h, deleteRegion(h.present, selection.regionId)));
+    setSelection(null);
+  }, [selection]);
+
+  /** 微调选中框的位置(单位 pt,不出页面);长按期间不入历史,由 `flushNudge` 收尾。 */
+  const nudgeSelected = useCallback(
+    (dx: number, dy: number) => {
+      if (!selection) return;
+      if (nudgeGestureRef.current === null) nudgeGestureRef.current = presentRef.current;
+      setHistory((h) => {
+        const question = h.present.find((q) => q.id === selection.questionId);
+        const region = question?.regions.find((r) => r.id === selection.regionId);
+        if (!region) return h;
+        const doc = docs.find((d) => d.docId === region.docId);
+        const pageInfo = doc?.pages[region.page];
+        if (!pageInfo) return h;
+        const w = region.x2 - region.x1;
+        const hgt = region.y2 - region.y1;
+        const x1 = Math.max(0, Math.min(pageInfo.width - w, region.x1 + dx));
+        const y1 = Math.max(0, Math.min(pageInfo.height - hgt, region.y1 + dy));
+        if (x1 === region.x1 && y1 === region.y1) return h;
+        return replacePresent(
+          h,
+          updateRegionRect(h.present, region.id, { x1, y1, x2: x1 + w, y2: y1 + hgt }),
+        );
+      });
+    },
+    [selection, docs],
+  );
+
+  const flushNudge = useCallback(() => {
+    const before = nudgeGestureRef.current;
+    if (before === null) return;
+    nudgeGestureRef.current = null;
+    setHistory((h) => commitFrom(h, before));
+  }, []);
 
   // 选中项失效清理(撤销/删除后区域可能已不存在)
   useEffect(() => {
@@ -181,6 +246,11 @@ export default function App() {
     );
     if (!alive) setSelection(null);
   }, [questions, selection]);
+
+  // 没有选中的题就没有"补区域"的对象
+  useEffect(() => {
+    if (!selection) setAppendArmed(false);
+  }, [selection]);
 
   // ---------------------------------------------------------------------
   // 键盘:撤销重做 / 删除 / 方向键微调 / Shift 状态
@@ -213,6 +283,7 @@ export default function App() {
         return;
       }
       if (e.key === "Escape") {
+        setDrawer(null);
         setSelection(null);
         return;
       }
@@ -220,8 +291,7 @@ export default function App() {
 
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
-        setHistory((h) => commit(h, deleteRegion(h.present, selection.regionId)));
-        setSelection(null);
+        handleDeleteSelected();
         return;
       }
 
@@ -235,42 +305,16 @@ export default function App() {
       if (!delta) return;
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
-      const dx = delta[0] * step;
-      const dy = delta[1] * step;
-      setHistory((h) => {
-        const question = h.present.find((q) => q.id === selection.questionId);
-        const region = question?.regions.find((r) => r.id === selection.regionId);
-        if (!region) return h;
-        const doc = docs.find((d) => d.docId === region.docId);
-        const pageInfo = doc?.pages[region.page];
-        if (!pageInfo) return h;
-        const w = region.x2 - region.x1;
-        const hgt = region.y2 - region.y1;
-        const x1 = Math.max(0, Math.min(pageInfo.width - w, region.x1 + dx));
-        const y1 = Math.max(0, Math.min(pageInfo.height - hgt, region.y1 + dy));
-        if (x1 === region.x1 && y1 === region.y1) return h;
-        if (arrowGestureRef.current === null) arrowGestureRef.current = h.present;
-        return replacePresent(
-          h,
-          updateRegionRect(h.present, region.id, { x1, y1, x2: x1 + w, y2: y1 + hgt }),
-        );
-      });
-    };
-
-    const flushArrowGesture = () => {
-      const before = arrowGestureRef.current;
-      if (before === null) return;
-      arrowGestureRef.current = null;
-      setHistory((h) => commitFrom(h, before));
+      nudgeSelected(delta[0] * step, delta[1] * step);
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === "Shift") setShiftDown(false);
-      if (e.key.startsWith("Arrow")) flushArrowGesture();
+      if (e.key.startsWith("Arrow")) flushNudge();
     };
     const onBlur = () => {
       setShiftDown(false);
-      flushArrowGesture();
+      flushNudge();
     };
 
     window.addEventListener("keydown", onKeyDown);
@@ -281,7 +325,7 @@ export default function App() {
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [selection, docs]);
+  }, [selection, handleDeleteSelected, nudgeSelected, flushNudge]);
 
   // ---------------------------------------------------------------------
   // 题目面板 → 画布联动
@@ -314,6 +358,7 @@ export default function App() {
       const first = question?.regions[0];
       if (!question || !first) return;
       setSelection({ questionId, regionId: first.id });
+      setDrawer(null);
       scrollToPage(first.docId, first.page);
     },
     [questions, scrollToPage],
@@ -383,7 +428,8 @@ export default function App() {
         document.body.appendChild(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        // Why 留足一分钟:iPad Safari 会先弹窗询问是否下载,确认前地址失效会导致下载失败
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
         setToast({ kind: "ok", text: `已导出 ${count} 道题:${filename}` });
       } catch (e: unknown) {
         setToast({ kind: "err", text: e instanceof Error ? e.message : "导出失败" });
@@ -425,9 +471,24 @@ export default function App() {
   }, [questions, activeDocId]);
 
   const hasDocs = docs.length > 0;
+  const selectedIndex = selection
+    ? questions.findIndex((q) => q.id === selection.questionId)
+    : -1;
+  const selectedRegions = questions[selectedIndex]?.regions ?? [];
+  const appendMode = shiftDown || appendArmed;
+
+  const appClass = [
+    "app",
+    touchUI && "touch",
+    railIsDrawer && "rail-drawer",
+    panelIsDrawer && "panel-drawer",
+    drawerVisible && `open-${drawer}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <div className="app">
+    <div className={appClass}>
       <TopBar
         hasDocs={hasDocs}
         canUndo={canUndo(history)}
@@ -455,7 +516,12 @@ export default function App() {
             (支持左右分栏、跨页、跨试卷组题),右侧实时预览裁剪效果,
             一键导出<b>横版 A4 PDF</b> / <b>16:9 PPTX</b>,一题一页。
           </p>
-          <UploadPanel uploading={uploading} error={uploadError} onFiles={handleFiles} />
+          <UploadPanel
+            uploading={uploading}
+            error={uploadError}
+            touchUI={touchUI}
+            onFiles={handleFiles}
+          />
         </main>
       ) : (
         <main className="workspace">
@@ -463,56 +529,81 @@ export default function App() {
             docs={docs}
             activeDocId={activeDocId}
             uploading={uploading}
-            onSelectDoc={(id) => setActiveDocId(id)}
+            onSelectDoc={(id) => {
+              setActiveDocId(id);
+              setDrawer(null);
+            }}
             onAddFiles={handleFiles}
             onRemoveDoc={handleRemoveDoc}
           />
 
           <section className="canvas-area">
-            <div className="canvas-toolbar">
-              <div className="zoom-ctl">
-                <button
-                  className="icon-btn"
-                  onClick={() => setZoom((z) => Math.max(ZOOM_MIN, z - ZOOM_STEP))}
-                  disabled={zoom <= ZOOM_MIN}
-                  aria-label="缩小"
-                >
-                  −
-                </button>
-                <span className="zoom-val">{Math.round(zoom * 100)}%</span>
-                <button
-                  className="icon-btn"
-                  onClick={() => setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_STEP))}
-                  disabled={zoom >= ZOOM_MAX}
-                  aria-label="放大"
-                >
-                  +
-                </button>
-              </div>
-              <div className="canvas-hint">
-                拖拽 = 框选一题 · <kbd>Shift</kbd>+拖拽 = 给选中题补区域 · <kbd>Delete</kbd> = 删除 ·
-                方向键 = 微调
+            <CanvasToolbar
+              touchUI={touchUI}
+              tool={tool}
+              onToolChange={setTool}
+              zoom={zoom}
+              isFit={isFit}
+              onZoomBy={zoomBy}
+              onZoomToFit={zoomToFit}
+              docsDrawer={
+                railIsDrawer
+                  ? {
+                      open: drawer === "docs",
+                      count: docs.length,
+                      onToggle: () => setDrawer((d) => (d === "docs" ? null : "docs")),
+                    }
+                  : null
+              }
+              questionsDrawer={
+                panelIsDrawer
+                  ? {
+                      open: drawer === "questions",
+                      count: questions.length,
+                      onToggle: () => setDrawer((d) => (d === "questions" ? null : "questions")),
+                    }
+                  : null
+              }
+            />
+            <div className="canvas-scroll" ref={scrollRef}>
+              {/* 外层撑住滚动范围,内层在双指缩放时做 transform:否则缩小时滚动位置会被浏览器夹回 */}
+              <div className="canvas-content">
+                <div className="canvas-pages" ref={pagesRef}>
+                  {activeDoc?.pages.map((p) => (
+                    <PageCanvas
+                      key={`${activeDoc.docId}:${p.index}`}
+                      ref={(el) => {
+                        pageRefs.current[`${activeDoc.docId}:${p.index}`] = el;
+                      }}
+                      page={p}
+                      zoom={zoom}
+                      regions={regionsByPage.get(p.index) ?? []}
+                      selection={selection}
+                      appendMode={appendMode}
+                      panMode={touchUI && tool === "pan" && !appendMode}
+                      touchUI={touchUI}
+                      onDrawRegion={handleDrawRegion}
+                      onSelectRegion={handleSelectRegion}
+                      onDeselect={handleDeselect}
+                      onRegionCommit={handleRegionCommit}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
-            <div className="canvas-scroll">
-              {activeDoc?.pages.map((p) => (
-                <PageCanvas
-                  key={`${activeDoc.docId}:${p.index}`}
-                  ref={(el) => {
-                    pageRefs.current[`${activeDoc.docId}:${p.index}`] = el;
-                  }}
-                  page={p}
-                  zoom={zoom}
-                  regions={regionsByPage.get(p.index) ?? []}
-                  selection={selection}
-                  shiftDown={shiftDown}
-                  onDrawRegion={handleDrawRegion}
-                  onSelectRegion={handleSelectRegion}
-                  onDeselect={handleDeselect}
-                  onRegionCommit={handleRegionCommit}
-                />
-              ))}
-            </div>
+            {touchUI && selectedIndex !== -1 && (
+              <SelectionBar
+                questionNo={selectedIndex + 1}
+                regionNo={selectedRegions.findIndex((r) => r.id === selection?.regionId) + 1}
+                regionCount={selectedRegions.length}
+                appendArmed={appendArmed}
+                onAppendToggle={() => setAppendArmed((v) => !v)}
+                onNudge={nudgeSelected}
+                onNudgeEnd={flushNudge}
+                onDelete={handleDeleteSelected}
+                onClose={() => setSelection(null)}
+              />
+            )}
           </section>
 
           <QuestionPanel
@@ -523,6 +614,7 @@ export default function App() {
             footerSize={footerSize}
             footerColor={footerColor}
             selection={selection}
+            touchUI={touchUI}
             onSelectQuestion={handleSelectQuestion}
             onToggleExcluded={handleToggleExcluded}
             onDeleteQuestion={handleDeleteQuestion}
@@ -530,6 +622,7 @@ export default function App() {
             onQuestionSpaceCommit={handleQuestionSpaceCommit}
             onMoveQuestion={handleMoveQuestion}
           />
+          {drawerVisible && <div className="drawer-scrim" onClick={() => setDrawer(null)} />}
         </main>
       )}
 

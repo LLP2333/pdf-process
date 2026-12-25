@@ -54,6 +54,7 @@ describe("QuestionPanel", () => {
         footerSize={8}
         footerColor="#8c8c8c"
         selection={null}
+        touchUI={false}
         onSelectQuestion={noop}
         onToggleExcluded={noop}
         onDeleteQuestion={noop}
@@ -83,6 +84,7 @@ describe("QuestionPanel", () => {
         footerSize={8}
         footerColor="#8c8c8c"
         selection={null}
+        touchUI={false}
         onSelectQuestion={noop}
         onToggleExcluded={noop}
         onDeleteQuestion={noop}
@@ -117,6 +119,7 @@ describe("QuestionPanel", () => {
         footerSize={8}
         footerColor="#8c8c8c"
         selection={null}
+        touchUI={false}
         onSelectQuestion={onSelect}
         onToggleExcluded={onToggle}
         onDeleteQuestion={onDelete}
@@ -154,6 +157,7 @@ describe("QuestionPanel", () => {
         footerSize={8}
         footerColor="#8c8c8c"
         selection={null}
+        touchUI={false}
         onSelectQuestion={noop}
         onToggleExcluded={noop}
         onDeleteQuestion={noop}
@@ -178,6 +182,7 @@ describe("QuestionPanel", () => {
         footerSize={8}
         footerColor="#dc2626"
         selection={null}
+        touchUI={false}
         onSelectQuestion={noop}
         onToggleExcluded={noop}
         onDeleteQuestion={noop}
@@ -214,6 +219,7 @@ describe("QuestionPanel", () => {
         footerSize={8}
         footerColor="#8c8c8c"
         selection={null}
+        touchUI={false}
         onSelectQuestion={noop}
         onToggleExcluded={noop}
         onDeleteQuestion={noop}
@@ -240,5 +246,82 @@ describe("QuestionPanel", () => {
     expect(screen.queryByRole("button", { name: "第 1 题留白恢复跟随全局" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "第 2 题留白恢复跟随全局" }));
     expect(onChange).toHaveBeenCalledWith("q2", null);
+  });
+
+  describe("触控", () => {
+    function renderTouch(questions: EditorQuestion[]) {
+      const onMoveQuestion = vi.fn();
+      const onSelectQuestion = vi.fn();
+      const { container } = render(
+        <QuestionPanel
+          questions={questions}
+          docs={docs}
+          bottomSpace={20}
+          footerText=""
+          footerSize={8}
+          footerColor="#8c8c8c"
+          selection={null}
+          touchUI
+          onSelectQuestion={onSelectQuestion}
+          onToggleExcluded={noop}
+          onDeleteQuestion={noop}
+          onQuestionSpaceChange={noop}
+          onQuestionSpaceCommit={noop}
+          onMoveQuestion={onMoveQuestion}
+        />,
+      );
+      const cards = Array.from(container.querySelectorAll<HTMLElement>(".qcard"));
+      const grips = Array.from(container.querySelectorAll<HTMLElement>(".qcard-grip"));
+      return { cards, grips, onMoveQuestion, onSelectQuestion };
+    }
+
+    /** jsdom 没有布局,直接指定"手指下方是谁"。 */
+    function pointAt(el: Element | null) {
+      document.elementFromPoint = () => el;
+    }
+
+    it("空态文案换成手指操作,不提鼠标和 Shift", () => {
+      renderTouch([]);
+      expect(screen.getByText(/用一根手指拖动/)).toBeInTheDocument();
+      expect(screen.queryByText(/按住鼠标拖拽/)).not.toBeInTheDocument();
+      expect(screen.queryByText("Shift")).not.toBeInTheDocument();
+    });
+
+    it("按住手柄拖到另一张卡片上松手 → 重排,且提示线画在落点一侧", () => {
+      const { cards, grips, onMoveQuestion } = renderTouch([
+        makeQuestion("q1"),
+        makeQuestion("q2"),
+        makeQuestion("q3"),
+      ]);
+      expect(cards[0]).toHaveAttribute("draggable", "false");
+
+      fireEvent.pointerDown(grips[0], { pointerId: 1, isPrimary: true });
+      pointAt(cards[2]);
+      fireEvent.pointerMove(grips[0], { pointerId: 1 });
+      expect(cards[2]).toHaveClass("drop-target", "after");
+      fireEvent.pointerUp(grips[0], { pointerId: 1 });
+      expect(onMoveQuestion).toHaveBeenCalledWith(0, 2);
+    });
+
+    it("拖回原位、手势被系统取消、只点一下手柄都不重排也不选中", () => {
+      const { cards, grips, onMoveQuestion, onSelectQuestion } = renderTouch([
+        makeQuestion("q1"),
+        makeQuestion("q2"),
+      ]);
+      fireEvent.pointerDown(grips[0], { pointerId: 1, isPrimary: true });
+      pointAt(cards[0]);
+      fireEvent.pointerMove(grips[0], { pointerId: 1 });
+      fireEvent.pointerUp(grips[0], { pointerId: 1 });
+
+      fireEvent.pointerDown(grips[0], { pointerId: 2, isPrimary: true });
+      pointAt(cards[1]);
+      fireEvent.pointerMove(grips[0], { pointerId: 2 });
+      fireEvent.pointerCancel(grips[0], { pointerId: 2 });
+      fireEvent.pointerUp(grips[0], { pointerId: 2 });
+
+      fireEvent.click(grips[0]);
+      expect(onMoveQuestion).not.toHaveBeenCalled();
+      expect(onSelectQuestion).not.toHaveBeenCalled();
+    });
   });
 });

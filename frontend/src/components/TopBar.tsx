@@ -64,13 +64,14 @@ export default function TopBar({
   // 点击弹层外部时收起
   useEffect(() => {
     if (!settingsOpen) return;
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: PointerEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
         setSettingsOpen(false);
       }
     };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
+    // Why 不用 mousedown:手指点在画布上时 Konva 会阻止后续的模拟鼠标事件
+    window.addEventListener("pointerdown", onDown);
+    return () => window.removeEventListener("pointerdown", onDown);
   }, [settingsOpen]);
 
   // 没填署名时字号 / 颜色都不会生效,统一禁用

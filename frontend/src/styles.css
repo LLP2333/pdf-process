@@ -45,6 +45,8 @@ body {
 
 .app {
   height: 100vh;
+  /* 平板浏览器的地址栏会伸缩,100vh 会把底部内容压到屏幕外 */
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -416,6 +418,8 @@ kbd {
   flex: 1;
   min-height: 0;
   display: flex;
+  position: relative;
+  overflow: hidden;
 }
 
 /* ------------------------------ 左:文档栏 ------------------------------ */
@@ -560,6 +564,7 @@ kbd {
   display: flex;
   flex-direction: column;
   background: var(--canvas-bg);
+  position: relative;
 }
 
 .canvas-toolbar {
@@ -607,6 +612,17 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+.zoom-fit {
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+
+.canvas-toolbar .btn.ghost.on {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: var(--accent);
+  color: #dbeafe;
+}
+
 .canvas-hint {
   margin-left: auto;
   font-size: 12px;
@@ -622,7 +638,17 @@ kbd {
 .canvas-scroll {
   flex: 1;
   overflow: auto;
-  padding: 26px 26px 80px;
+  overscroll-behavior: contain;
+}
+
+/* 宽度随页面撑开:页面比画布宽时从左边缘排起,左侧内容才滚得到 */
+.canvas-content {
+  width: max-content;
+  min-width: 100%;
+  padding: 26px 0 80px;
+}
+
+.canvas-pages {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -654,9 +680,26 @@ kbd {
   box-shadow: var(--shadow-page);
 }
 
-.page-canvas-stage.shift-mode {
+.page-canvas-stage.append-mode {
   outline: 2px dashed #a855f7;
   outline-offset: 3px;
+}
+
+/* 框选:触摸全部交给画布(单指画框,双指由 useCanvasViewport 处理) */
+.page-canvas-stage {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 移动:单指滑动用浏览器原生滚动,保留惯性 */
+.page-canvas-stage.pan-mode {
+  touch-action: pan-x pan-y;
+}
+
+.page-canvas-stage.pan-mode .page-canvas-overlay {
+  cursor: default;
 }
 
 .page-canvas-img {
@@ -799,6 +842,14 @@ kbd {
 .qcard.drop-target {
   border-color: var(--accent);
   box-shadow: 0 -2px 0 0 var(--accent);
+}
+
+.qcard.drop-target.after {
+  box-shadow: 0 2px 0 0 var(--accent);
+}
+
+.qcard.dragging {
+  opacity: 0.5;
 }
 
 .qcard-head {
@@ -1022,4 +1073,355 @@ kbd {
 
 .qcard-space-reset:hover {
   text-decoration: underline;
+}
+
+/* ==========================================================================
+   平板 / 触控
+   - .rail-drawer / .panel-drawer:对应侧栏收成抽屉(由 App 按屏宽与输入方式决定)
+   - .touch:手指操作,放大点按目标
+   ========================================================================== */
+
+.app.rail-drawer .doc-rail,
+.app.panel-drawer .qpanel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 25;
+  max-width: 86vw;
+  box-shadow: var(--shadow-pop);
+  /* visibility 让收起的抽屉不可聚焦、不被读屏读到 */
+  visibility: hidden;
+  transition: transform 0.22s ease-out, visibility 0.22s;
+}
+
+.app.rail-drawer .doc-rail {
+  left: 0;
+  width: 290px;
+  transform: translateX(-105%);
+}
+
+.app.panel-drawer .qpanel {
+  right: 0;
+  width: 350px;
+  transform: translateX(105%);
+}
+
+.app.open-docs .doc-rail,
+.app.open-questions .qpanel {
+  visibility: visible;
+  transform: none;
+}
+
+.drawer-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(15, 18, 24, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app.rail-drawer .doc-rail,
+  .app.panel-drawer .qpanel {
+    transition: none;
+  }
+}
+
+.drawer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drawer-btn-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-hint + .drawer-btn {
+  margin-left: 4px;
+}
+
+.tool-switch {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 9px;
+}
+
+.tool-btn {
+  appearance: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tool-btn.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* 选中框操作条 */
+.selection-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  z-index: 10;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  padding: 6px 6px 6px 16px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-pop);
+  white-space: nowrap;
+}
+
+.selection-bar.appending {
+  background: #6d28d9;
+  color: #fff;
+  white-space: normal;
+}
+
+.selection-bar-text {
+  margin-right: 6px;
+  font-size: 13.5px;
+}
+
+.selection-bar-sub {
+  margin-left: 6px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+.selection-bar-nudge {
+  display: flex;
+  gap: 2px;
+  padding: 0 6px;
+  border-left: 1px solid var(--panel-border);
+  border-right: 1px solid var(--panel-border);
+}
+
+.sel-btn {
+  appearance: none;
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sel-btn.icon {
+  padding: 0;
+  font-size: 18px;
+}
+
+.sel-btn:active {
+  background: #e8edf3;
+}
+
+.sel-btn.danger {
+  color: var(--danger);
+}
+
+.selection-bar.appending .sel-btn {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+/* 触控:连续点按钮不触发双击放大;长按不弹选字菜单 */
+.app.touch {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app.touch input[type="text"],
+.app.touch input[type="number"] {
+  -webkit-user-select: text;
+  user-select: text;
+  /* 小于 16px 时 iPad Safari 聚焦会自动放大整个页面 */
+  font-size: 16px;
+}
+
+.app.touch .topbar {
+  height: 58px;
+}
+
+.app.touch .btn {
+  min-height: 40px;
+}
+
+.app.touch .icon-btn {
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+}
+
+.app.touch .topbar-history,
+.app.touch .settings-colors {
+  gap: 8px;
+}
+
+.app.touch .canvas-hint {
+  display: block;
+  min-width: 0;
+}
+
+/* 给底部操作条让位,最后一页的题也能滚到操作条上方 */
+.app.touch .canvas-content {
+  padding: 18px 0 120px;
+}
+
+.app.touch .toast {
+  bottom: 92px;
+}
+
+.app.touch .settings-pop {
+  width: 330px;
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
+}
+
+.app.touch input[type="range"] {
+  height: 34px;
+}
+
+.app.touch .settings-size input[type="number"] {
+  width: 60px;
+}
+
+.app.touch .color-dot {
+  width: 30px;
+  height: 30px;
+}
+
+.app.touch .color-picker {
+  width: 40px;
+  height: 32px;
+}
+
+.app.touch .doc-card {
+  min-height: 52px;
+}
+
+.app.touch .doc-card-remove {
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+  opacity: 1;
+}
+
+.app.touch .qpanel-view-btn {
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.app.touch .qcard-head {
+  gap: 6px;
+  padding: 4px 6px 4px 2px;
+}
+
+.app.touch .qcard-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+  touch-action: none;
+}
+
+.app.touch .qcard-toggle {
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+}
+
+.app.touch .qcard-toggle input {
+  width: 22px;
+  height: 22px;
+}
+
+.app.touch .qcard-delete {
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+}
+
+.app.touch .qcard-space-reset {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+/* 分屏 / 小屏 */
+@media (max-width: 720px) {
+  .app.touch .canvas-hint {
+    display: none;
+  }
+
+  .app.panel-drawer .canvas-hint + .drawer-btn {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .brand-name {
+    display: none;
+  }
+
+  .app.touch .topbar {
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .app.touch .topbar .btn {
+    padding: 7px 10px;
+    white-space: nowrap;
+  }
+
+  .app.touch .canvas-toolbar {
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .app.touch .zoom-val {
+    display: none;
+  }
+
+  .selection-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: max-content;
+  }
+}
+
+@media (max-width: 430px) {
+  .brand {
+    display: none;
+  }
+
+  .topbar-history {
+    padding-left: 0;
+    border-left: none;
+  }
 }

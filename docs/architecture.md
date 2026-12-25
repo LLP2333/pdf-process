@@ -27,11 +27,17 @@
 │   │   ├── types.ts               # EditorRegion / EditorQuestion / DocEntry / Selection
 │   │   ├── editorState.ts         # 题目+区域操作、排序插入、撤销栈(纯函数 + 单测)
 │   │   ├── palette.ts             # 题目循环配色(画布与面板共用)
+│   │   ├── viewport.ts            # 缩放档位 / 适应宽度 / 缩放锚点(纯函数 + 单测)
+│   │   ├── hooks/
+│   │   │   ├── useInputMode.ts      # 是否触控界面、媒体查询订阅
+│   │   │   └── useCanvasViewport.ts # 画布缩放值 + 双指平移 / 缩放手势
 │   │   ├── styles.css
 │   │   └── components/
 │   │       ├── TopBar.tsx         # 品牌 + 撤销重做 + 导出设置弹层 + 导出按钮
 │   │       ├── DocumentRail.tsx   # 左栏:多文档上传/切换/移除 + Word 引导
+│   │       ├── CanvasToolbar.tsx  # 画布工具条:侧栏开关 + 框选/移动切换 + 缩放
 │   │       ├── PageCanvas.tsx     # 中央画布:框选/移动/缩放/Shift 追加(Konva)
+│   │       ├── SelectionBar.tsx   # 触控:选中框操作条(微调 / 补区域 / 删除)
 │   │       ├── QuestionPanel.tsx  # 右栏:实时缩略图(裁剪 / PDF / PPT 页面预览)+ 拖拽重排 + 排除/删除
 │   │       └── UploadPanel.tsx    # 首屏多文件上传
 │   ├── tests/                 # vitest:editorState / api / 组件
@@ -82,7 +88,13 @@
 12. **无登录、无持久会话**:doc_id 即资源句柄,16 位小写 hex(64 bit 随机不可枚举),过期(默认 24h)自动清理,可通过 `EXAM_SPLITTER_RETENTION` 调整。
 13. **路径遍历防护 + 配额闸门**:所有 doc_id(路由路径与请求体内)统一走白名单;上传流式写盘按 `EXAM_SPLITTER_MAX_UPLOAD_MB`(默认 64MB)实时拒绝;`uploads + outputs` 总占用按 `EXAM_SPLITTER_MAX_STORAGE_MB`(默认 2GB)做软上限,LRU 清理带 5 分钟保护期。
 14. **同源访问**。Docker 使用 `app.web:app`，先注册 API，再将 `/srv/dist` 挂到根路径。桌面版由启动器挂载打包的前端。本地开发仍由 Vite 转发 `/api/*` 到 `app.main:app`。
-15. **错误返回中文**:所有用户可见错误都用 `HTTPException(detail="中文")`,前端 `api.ts` 统一抽取 `detail` 抛出;导出/上传结果用底部 toast 呈现。
+15. **触控与电脑共用一套组件,只切换操作方式**:
+    - *何时启用*:`useTouchUI` 看主输入是否为手指(`pointer: coarse`);触屏笔记本、一体机在第一次用手指或笔操作后切换。启用后根节点带 `.touch`,放大点按目标并显示触控专用控件;电脑端不受影响。
+    - *手势分工*:框选模式下单指画框、双指翻页和缩放;移动模式下单指走浏览器原生滚动(有惯性),只能点选。第二根手指落下时,进行中的画框 / 拖动 / 缩放一律作废并还原;手写笔画框时忽略手掌触点。
+    - *快捷键的等价物*:Shift 追加 →「补区域」(一次性,画完自动退出);Delete / 方向键 → 选中框操作条;HTML5 卡片拖拽 → 按住手柄拖动。
+    - *布局*:≤900px 两侧栏都收成抽屉;触控且 ≤1300px 只收文档栏。触控下默认「适应宽度」,旋转和分屏后自动重算。
+    - *画布内存*:Konva 层只挂载在可视区附近的页面上,触控设备像素比上限 1.5 —— iPad Safari 的画布总内存有上限,超出后画布会变空白。
+16. **错误返回中文**:所有用户可见错误都用 `HTTPException(detail="中文")`,前端 `api.ts` 统一抽取 `detail` 抛出;导出/上传结果用底部 toast 呈现。
 
 ## 后端模块职责
 
@@ -98,13 +110,17 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| `App.tsx` | 顶层状态:`docs` / `activeDocId` / `history`(题目撤销栈)/ `selection` / `zoom` / 导出参数 / toast;全局键盘(撤销重做、Delete、方向键微调、Shift 追加模式) |
+| `App.tsx` | 顶层状态:`docs` / `activeDocId` / `history`(题目撤销栈)/ `selection` / 触控工具与抽屉 / 导出参数 / toast;全局键盘(撤销重做、Delete、方向键微调、Shift 追加模式) |
 | `editorState.ts` | 纯函数状态机:画框/追加/移动/删除/重排/排除/级联清理/`buildExportQuestions` + History |
 | `api.ts` | 唯一对接后端的位置,所有 fetch / 错误抽取在此 |
 | `palette.ts` | 题目循环配色,画布与面板共用 |
+| `viewport.ts` / `useCanvasViewport` | 缩放值、适应宽度与双指手势;手势中只改 CSS transform,松手才更新缩放并按锚点修正滚动 |
+| `useInputMode` | `useTouchUI`(是否触控界面)、`useMediaQuery` |
 | `TopBar` | 撤销/重做按钮 + 导出设置弹层(全局题目留白滑块 / 页脚署名)+ 导出 PDF/PPTX 按钮 |
 | `DocumentRail` | 多文档上传(逐份调 `/api/upload`)、切换画布文档、移除文档、Word 引导文案 |
-| `PageCanvas` | 单页画布:拖拽画框(Shift=追加)、选中/移动、Transformer 八向缩放、边界 clamp;手势结束才 commit |
+| `CanvasToolbar` | 侧栏抽屉开关、框选 / 移动切换(仅触控)、缩放与适应宽度、操作提示 |
+| `SelectionBar` | 仅触控:选中框的微调(长按连续)/ 补区域 / 删除 / 取消选中 |
+| `PageCanvas` | 单页画布:Pointer 事件统一鼠标 / 手指 / 笔,拖拽画框(Shift 或「补区域」=追加)、选中/移动、Transformer 八向缩放、边界 clamp;手势结束才 commit |
 | `QuestionPanel` | 每题实时缩略图(防抖+fingerprint),可切换「裁剪 / PDF / PPT」:页面预览由 `exportLayout.ts` 按导出算法本地排版,调「题目留白」/ 署名即时生效、不请求后端;拖拽重排、"是否导出"勾选、删除、跳转画布 |
 | `UploadPanel` | 首屏多文件上传(与 DocumentRail 共用 App 的上传逻辑) |
 
